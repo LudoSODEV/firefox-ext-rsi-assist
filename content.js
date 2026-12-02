@@ -631,6 +631,10 @@
 				{
 					insertText(request.text);
 				}
+				else if (request.action === 'showFloatingList')
+				{
+					checkAndRenderFloatingList();
+				}
 			}
 		);
 

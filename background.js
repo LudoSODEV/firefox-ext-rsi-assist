@@ -3,7 +3,7 @@
 
 const CONTEXT_MENU_PARENT_ID = 'rsi-assist-parent';
 
-// Initialize context menu on install or startup
+// Initialize context menu and action popup on install or startup
 chrome.runtime.onInstalled.addListener
 (
 	function ()
@@ -17,15 +17,20 @@ chrome.runtime.onInstalled.addListener
 			}
 		);
 		updateContextMenus();
+		updateActionPopup();
 	}
 );
 
-// Update context menus when tab changes or activates
+// Also update action popup on startup
+updateActionPopup();
+
+// Update context menus and action popup when tab changes or activates
 chrome.tabs.onActivated.addListener
 (
 	function (activeInfo)
 	{
 		updateContextMenus();
+		updateActionPopup();
 	}
 );
 
@@ -36,6 +41,69 @@ chrome.tabs.onUpdated.addListener
 		if (changeInfo.status === 'complete' && tab.active)
 		{
 			updateContextMenus();
+			updateActionPopup();
+		}
+	}
+);
+
+function updateActionPopup()
+{
+	chrome.storage.local.get
+	(
+		['floatingList'],
+		function (result)
+		{
+			const isFloating = !!result.floatingList;
+			if (isFloating)
+			{
+				chrome.action.setPopup({ popup: '' });
+			}
+			else
+			{
+				chrome.action.setPopup({ popup: 'popup.html' });
+			}
+		}
+	);
+}
+
+// Handle toolbar icon click when floating list is active (popup is disabled)
+chrome.action.onClicked.addListener
+(
+	function (tab)
+	{
+		if (tab && tab.id)
+		{
+			chrome.storage.local.get
+			(
+				['floatingList'],
+				function (result)
+				{
+					if (result.floatingList)
+					{
+						chrome.scripting.executeScript
+						(
+							{
+								target: { tabId: tab.id },
+								files: ['content.js']
+							},
+							function ()
+							{
+								if (chrome.runtime.lastError)
+								{
+									console.log('Script injection note:', chrome.runtime.lastError.message);
+								}
+								chrome.tabs.sendMessage
+								(
+									tab.id,
+									{
+										action: 'showFloatingList'
+									}
+								);
+							}
+						);
+					}
+				}
+			);
 		}
 	}
 );
@@ -171,7 +239,7 @@ chrome.contextMenus.onClicked.addListener
 	}
 );
 
-// Listen for storage changes to update context menus dynamically
+// Listen for storage changes to update context menus and action popup dynamically
 chrome.storage.onChanged.addListener
 (
 	function (changes, areaName)
@@ -179,6 +247,7 @@ chrome.storage.onChanged.addListener
 		if (areaName === 'local')
 		{
 			updateContextMenus();
+			updateActionPopup();
 		}
 	}
 );
