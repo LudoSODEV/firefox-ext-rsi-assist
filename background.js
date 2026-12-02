@@ -1,24 +1,23 @@
 // Background script for RSI Assist
-// Manages action popup routing based on the floating list state.
+// Manages action popup routing based on the floating list state and per-tab click tracking.
+
+const hasClickedAction = {};
 
 // Initialize action popup on install or startup
 chrome.runtime.onInstalled.addListener
 (
 	function ()
 	{
-		updateActionPopup();
+		updateActiveTabActionPopup();
 	}
 );
-
-// Also update action popup on startup
-updateActionPopup();
 
 // Update action popup when tab changes or activates
 chrome.tabs.onActivated.addListener
 (
 	function (activeInfo)
 	{
-		updateActionPopup();
+		updateActionPopup(activeInfo.tabId);
 	}
 );
 
@@ -26,40 +25,77 @@ chrome.tabs.onUpdated.addListener
 (
 	function (tabId, changeInfo, tab)
 	{
+		if (changeInfo.status === 'loading' || changeInfo.url)
+		{
+			hasClickedAction[tabId] = false;
+		}
 		if (changeInfo.status === 'complete' && tab.active)
 		{
-			updateActionPopup();
+			updateActionPopup(tabId);
 		}
 	}
 );
 
-function updateActionPopup()
+chrome.tabs.onRemoved.addListener
+(
+	function (tabId)
+	{
+		delete hasClickedAction[tabId];
+	}
+);
+
+function updateActionPopup(tabId)
 {
+	if (!tabId)
+	{
+		return;
+	}
+
 	chrome.storage.local.get
 	(
 		['floatingList'],
 		function (result)
 		{
 			const isFloating = !!result.floatingList;
-			if (isFloating)
+			const clicked = !!hasClickedAction[tabId];
+
+			if (isFloating && !clicked)
 			{
-				chrome.action.setPopup({ popup: '' });
+				chrome.action.setPopup({ tabId: tabId, popup: '' });
 			}
 			else
 			{
-				chrome.action.setPopup({ popup: 'popup.html' });
+				chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
 			}
 		}
 	);
 }
 
-// Handle toolbar icon click when floating list is active (popup is disabled)
+function updateActiveTabActionPopup()
+{
+	chrome.tabs.query
+	(
+		{ active: true, currentWindow: true },
+		function (tabs)
+		{
+			if (tabs.length > 0 && tabs[0].id)
+			{
+				updateActionPopup(tabs[0].id);
+			}
+		}
+	);
+}
+
+// Handle toolbar icon click when first clicked on page and floating list is on
 chrome.action.onClicked.addListener
 (
 	function (tab)
 	{
 		if (tab && tab.id)
 		{
+			hasClickedAction[tab.id] = true;
+			chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
+
 			chrome.storage.local.get
 			(
 				['floatingList'],
@@ -95,14 +131,30 @@ chrome.action.onClicked.addListener
 	}
 );
 
-// Listen for storage changes to update action popup dynamically
+// Listen for storage changes to update action popups across all tabs dynamically
 chrome.storage.onChanged.addListener
 (
 	function (changes, areaName)
 	{
 		if (areaName === 'local')
 		{
-			updateActionPopup();
+			chrome.tabs.query
+			(
+				{},
+				function (tabs)
+				{
+					tabs.forEach
+					(
+						function (tab)
+						{
+							if (tab.id)
+							{
+								updateActionPopup(tab.id);
+							}
+						}
+					);
+				}
+			);
 		}
 	}
 );
