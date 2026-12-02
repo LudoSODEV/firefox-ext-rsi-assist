@@ -1,5 +1,5 @@
 // Background script for RSI Assist
-// Manages context menus and text insertion routing based on exact hostnames.
+// Manages context menus and text insertion routing based on the active snippet list.
 
 const CONTEXT_MENU_PARENT_ID = 'rsi-assist-parent';
 
@@ -40,92 +40,73 @@ chrome.tabs.onUpdated.addListener
 	}
 );
 
-// Function to update context menu items for the current active tab hostname
+// Function to update context menu items for the active snippet list
 function updateContextMenus()
 {
-	chrome.tabs.query
+	chrome.storage.local.get
 	(
-		{ active: true, currentWindow: true },
-		function (tabs)
+		['snippetLists', 'activeSnippetList'],
+		function (result)
 		{
-			if (tabs.length === 0)
+			const snippetLists = result.snippetLists || {};
+			let activeListId = result.activeSnippetList;
+
+			if (!activeListId || !snippetLists[activeListId])
 			{
-				return;
+				const listIds = Object.keys(snippetLists);
+				activeListId = listIds.length > 0 ? listIds[0] : '';
 			}
 
-			const tab = tabs[0];
-			if (!tab.url)
-			{
-				return;
-			}
+			const snippets = (activeListId && snippetLists[activeListId]) ? snippetLists[activeListId] : [];
 
-			try
-			{
-				const url = new URL(tab.url);
-				const hostname = url.hostname;
+			chrome.contextMenus.removeAll
+			(
+				function ()
+				{
+					// Recreate parent
+					chrome.contextMenus.create
+					(
+						{
+							id: CONTEXT_MENU_PARENT_ID,
+							title: 'RSI Assist' + (activeListId ? ' (' + activeListId + ')' : ''),
+							contexts: ['editable']
+						}
+					);
 
-				chrome.storage.local.get
-				(
-					[hostname],
-					function (result)
+					if (snippets.length === 0)
 					{
-						chrome.contextMenus.removeAll
+						chrome.contextMenus.create
 						(
-							function ()
 							{
-								// Recreate parent
-								chrome.contextMenus.create
-								(
-									{
-										id: CONTEXT_MENU_PARENT_ID,
-										title: 'RSI Assist',
-										contexts: ['editable']
-									}
-								);
-
-								const snippets = result[hostname] || [];
-								if (snippets.length === 0)
-								{
-									chrome.contextMenus.create
-                           (
-                              {
-                                 id: 'rsi-assist-empty',
-                                 parentId: CONTEXT_MENU_PARENT_ID,
-                                 title: 'Aucun texte configuré',
-                                 contexts: ['editable'],
-                                 enabled: false
-                              }
-                           );
-								}
-								else
-								{
-									snippets.forEach
-									(
-										function (snippet, index)
-										{
-											// Truncate display title if too long
-											const displayTitle = snippet.length > 30 ? snippet.substring(0, 27) + '...' : snippet;
-											chrome.contextMenus.create
-											(
-												{
-													id: 'rsi-assist-snippet-' + index,
-													parentId: CONTEXT_MENU_PARENT_ID,
-													title: displayTitle,
-													contexts: ['editable']
-												}
-											);
-										}
-									);
-								}
+								id: 'rsi-assist-empty',
+								parentId: CONTEXT_MENU_PARENT_ID,
+								title: 'Aucun texte configuré',
+								contexts: ['editable'],
+								enabled: false
 							}
 						);
 					}
-				);
-			}
-			catch (error)
-			{
-				console.error('Invalid URL for context menu update:', error);
-			}
+					else
+					{
+						snippets.forEach
+						(
+							function (snippet, index)
+							{
+								const displayTitle = snippet.length > 30 ? snippet.substring(0, 27) + '...' : snippet;
+								chrome.contextMenus.create
+								(
+									{
+										id: 'rsi-assist-snippet-' + index,
+										parentId: CONTEXT_MENU_PARENT_ID,
+										title: displayTitle,
+										contexts: ['editable']
+									}
+								);
+							}
+						);
+					}
+				}
+			);
 		}
 	);
 }
@@ -140,51 +121,51 @@ chrome.contextMenus.onClicked.addListener
 			const indexStr = info.menuItemId.toString().replace('rsi-assist-snippet-', '');
 			const index = parseInt(indexStr, 10);
 
-			if (tab && tab.url)
+			if (tab && tab.id)
 			{
-				try
-				{
-					const url = new URL(tab.url);
-					const hostname = url.hostname;
+				chrome.storage.local.get
+				(
+					['snippetLists', 'activeSnippetList'],
+					function (result)
+					{
+						const snippetLists = result.snippetLists || {};
+						let activeListId = result.activeSnippetList;
 
-					chrome.storage.local.get
-					(
-						[hostname],
-						function (result)
+						if (!activeListId || !snippetLists[activeListId])
 						{
-							const snippets = result[hostname] || [];
-							if (snippets[index] !== undefined && tab.id)
-							{
-								chrome.scripting.executeScript
-								(
-									{
-										target: { tabId: tab.id },
-										files: ['content.js']
-									},
-									function ()
-									{
-										if (chrome.runtime.lastError)
-										{
-											console.log('Script injection note:', chrome.runtime.lastError.message);
-										}
-										chrome.tabs.sendMessage
-										(
-											tab.id,
-											{
-												action: 'insertText',
-												text: snippets[index]
-											}
-										);
-									}
-								);
-							}
+							const listIds = Object.keys(snippetLists);
+							activeListId = listIds.length > 0 ? listIds[0] : '';
 						}
-					);
-				}
-				catch (error)
-				{
-					console.error('Error handling context menu click:', error);
-				}
+
+						const snippets = (activeListId && snippetLists[activeListId]) ? snippetLists[activeListId] : [];
+
+						if (snippets[index] !== undefined && tab.id)
+						{
+							chrome.scripting.executeScript
+							(
+								{
+									target: { tabId: tab.id },
+									files: ['content.js']
+								},
+								function ()
+								{
+									if (chrome.runtime.lastError)
+									{
+										console.log('Script injection note:', chrome.runtime.lastError.message);
+									}
+									chrome.tabs.sendMessage
+									(
+										tab.id,
+										{
+											action: 'insertText',
+											text: snippets[index]
+										}
+									);
+								}
+							);
+						}
+					}
+				);
 			}
 		}
 	}

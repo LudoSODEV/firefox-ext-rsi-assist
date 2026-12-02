@@ -18,14 +18,24 @@
 			margin-bottom: 8px;
 			color: #0060df;
 		}
-		.hostname {
-			font-size: 12px;
-			color: #586069;
-			margin-bottom: 16px;
-			word-break: break-all;
-			background: #e1def5;
-			padding: 4px 8px;
+		.list-select-container {
+			display: flex;
+			gap: 8px;
+			margin-bottom: 12px;
+			align-items: center;
+		}
+		select {
+			flex: 1;
+			padding: 6px 8px;
+			border: 1px solid #cbccd1;
 			border-radius: 4px;
+			font-size: 13px;
+			background: white;
+			cursor: pointer;
+		}
+		select:focus {
+			border-color: #0060df;
+			outline: none;
 		}
 		.snippet-container {
 			display: flex;
@@ -129,7 +139,11 @@
 </head>
 <body>
 	<h2>RSI Assist</h2>
-	<div id="hostname" class="hostname">Chargement...</div>
+	
+	<div class="list-select-container">
+		<select id="list-selector" title="Sélectionner la liste de snippets"></select>
+		<button id="add-list-btn" class="btn-secondary" style="margin-bottom: 0; width: auto; padding: 6px 10px;" title="Créer une nouvelle liste">+</button>
+	</div>
 
 	<div class="top-actions">
 		<button id="floating-toggle-btn" class="btn-secondary" style="flex: 1; margin-bottom: 0;">Flottante : Off</button>
@@ -143,7 +157,7 @@
 	<button id="add-btn" class="btn-secondary">+ Ajouter un champ</button>
 
 	<div class="actions">
-		<button id="clear-btn" class="btn-clear" style="width: 100%;">Supprimer tout</button>
+		<button id="clear-btn" class="btn-clear" style="width: 100%;">Vider la liste</button>
 	</div>
 
 	<div id="status" class="status"></div>

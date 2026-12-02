@@ -9,11 +9,15 @@ document.addEventListener
 		const importBtn = document.getElementById('import-btn');
 		const importFile = document.getElementById('import-file');
 		const statusElement = document.getElementById('status');
-		const domainsListElement = document.getElementById('domains-list');
+		const listsListElement = document.getElementById('lists-list');
+		const addListBtn = document.getElementById('add-list-btn');
 		const fontSizeSlider = document.getElementById('font-size-slider');
 		const fontSizeValue = document.getElementById('font-size-value');
 		const fontSizePreview = document.getElementById('font-size-preview');
 		const prefStatusElement = document.getElementById('pref-status');
+
+		let snippetLists = {};
+		let activeSnippetList = '';
 
 		function showStatus(message)
 		{
@@ -52,7 +56,7 @@ document.addEventListener
 			}
 		}
 
-		function loadFontSizePreference()
+		function loadPreferences()
 		{
 			chrome.storage.local.get
 			(
@@ -88,120 +92,208 @@ document.addEventListener
 			);
 		}
 
-		function buildDomainMap(items)
+		function deleteList(listId)
 		{
-			const domainMap = {};
-			Object.keys(items).forEach
-			(
-				function (key)
-				{
-					if (key.startsWith('floatingList_') || key.startsWith('floatingPos_'))
-					{
-						return;
-					}
-
-					const snippets = items[key];
-					if (Array.isArray(snippets))
-					{
-						domainMap[key] = {
-							snippets: snippets,
-							floating: !!items['floatingList_' + key],
-							pos: items['floatingPos_' + key] || null
-						};
-					}
-				}
-			);
-			return domainMap;
-		}
-
-		function deleteDomainData(domain, reloadCallback)
-		{
-			if (confirm('Voulez-vous vraiment supprimer toutes les données pour ' + domain + ' ?'))
+			if (confirm('Voulez-vous vraiment supprimer la liste "' + listId + '" ?'))
 			{
-				const keysToRemove = [domain, 'floatingList_' + domain, 'floatingPos_' + domain];
-				chrome.storage.local.remove
+				delete snippetLists[listId];
+				const listIds = Object.keys(snippetLists);
+				if (activeSnippetList === listId)
+				{
+					activeSnippetList = listIds.length > 0 ? listIds[0] : '';
+				}
+
+				chrome.storage.local.set
 				(
-					keysToRemove,
+					{
+						snippetLists: snippetLists,
+						activeSnippetList: activeSnippetList
+					},
 					function ()
 					{
-						reloadCallback();
-						showStatus('Données supprimées pour ' + domain);
+						loadAllData();
+						showStatus('Liste supprimée : ' + listId);
 					}
 				);
 			}
 		}
 
-		function createDomainTableRow(domain, info, reloadCallback)
+		function renameList(oldId)
+		{
+			const newName = prompt('Entrez le nouveau nom (ID) pour la liste "' + oldId + '" :', oldId);
+			if (!newName)
+			{
+				return;
+			}
+
+			const trimmed = newName.trim();
+			if (!trimmed || trimmed === oldId)
+			{
+				return;
+			}
+
+			if (snippetLists[trimmed])
+			{
+				alert('Une liste avec ce nom existe déjà.');
+				return;
+			}
+
+			snippetLists[trimmed] = snippetLists[oldId];
+			delete snippetLists[oldId];
+
+			if (activeSnippetList === oldId)
+			{
+				activeSnippetList = trimmed;
+			}
+
+			chrome.storage.local.set
+			(
+				{
+					snippetLists: snippetLists,
+					activeSnippetList: activeSnippetList
+				},
+				function ()
+				{
+					loadAllData();
+					showStatus('Liste renommée en : ' + trimmed);
+				}
+			);
+		}
+
+		function createListTableRow(listId, snippets)
 		{
 			const tr = document.createElement('tr');
 
-			const tdDomain = document.createElement('td');
-			tdDomain.style.fontWeight = '500';
-			tdDomain.textContent = domain;
+			const tdId = document.createElement('td');
+			tdId.style.fontWeight = '500';
+			tdId.textContent = listId;
+			if (listId === activeSnippetList)
+			{
+				tdId.textContent += ' (Active)';
+				tdId.style.color = '#0060df';
+			}
 
 			const tdSnippets = document.createElement('td');
-			tdSnippets.textContent = info.snippets.join(', ');
-
-			const tdFloating = document.createElement('td');
-			tdFloating.textContent = info.floating ? 'Activée' : 'Désactivée';
+			tdSnippets.textContent = snippets.join(', ');
 
 			const tdActions = document.createElement('td');
+			tdActions.style.display = 'flex';
+			tdActions.style.gap = '8px';
+
+			const renameBtn = document.createElement('button');
+			renameBtn.type = 'button';
+			renameBtn.className = 'btn-secondary';
+			renameBtn.textContent = 'Renommer';
+			renameBtn.style.padding = '4px 8px';
+			renameBtn.style.fontSize = '12px';
+			renameBtn.addEventListener
+			(
+				'click',
+				function ()
+				{
+					renameList(listId);
+				}
+			);
+
 			const deleteBtn = document.createElement('button');
 			deleteBtn.type = 'button';
 			deleteBtn.className = 'btn-danger';
 			deleteBtn.textContent = 'Supprimer';
 			deleteBtn.style.padding = '4px 8px';
 			deleteBtn.style.fontSize = '12px';
-
 			deleteBtn.addEventListener
 			(
 				'click',
 				function ()
 				{
-					deleteDomainData(domain, reloadCallback);
+					deleteList(listId);
 				}
 			);
 
+			tdActions.appendChild(renameBtn);
 			tdActions.appendChild(deleteBtn);
 
-			tr.appendChild(tdDomain);
+			tr.appendChild(tdId);
 			tr.appendChild(tdSnippets);
-			tr.appendChild(tdFloating);
 			tr.appendChild(tdActions);
 
 			return tr;
 		}
 
-		function renderDomainsTable(domainMap)
+		function renderListsTable()
 		{
-			domainsListElement.innerHTML = '';
-			const domains = Object.keys(domainMap);
+			listsListElement.innerHTML = '';
+			const listIds = Object.keys(snippetLists);
 
-			if (domains.length === 0)
+			if (listIds.length === 0)
 			{
-				domainsListElement.innerHTML = '<p>Aucun site configuré pour le moment.</p>';
+				listsListElement.innerHTML = '<p>Aucune liste de snippets configurée pour le moment.</p>';
 				return;
 			}
 
 			const table = document.createElement('table');
 			const thead = document.createElement('thead');
-			thead.innerHTML = '<tr><th>Domaine</th><th>Snippets</th><th>Liste flottante</th><th>Actions</th></tr>';
+			thead.innerHTML = '<tr><th>ID de la liste</th><th>Snippets</th><th>Actions</th></tr>';
 			table.appendChild(thead);
 
 			const tbody = document.createElement('tbody');
-			domains.forEach
+			listIds.forEach
 			(
-				function (domain)
+				function (listId)
 				{
-					const info = domainMap[domain];
-					const row = createDomainTableRow(domain, info, loadAllData);
+					const snippets = snippetLists[listId] || [];
+					const row = createListTableRow(listId, snippets);
 					tbody.appendChild(row);
 				}
 			);
 
 			table.appendChild(tbody);
-			domainsListElement.appendChild(table);
+			listsListElement.appendChild(table);
 		}
+
+		addListBtn.addEventListener
+		(
+			'click',
+			function ()
+			{
+				const newName = prompt('Entrez le nom de la nouvelle liste de snippets :');
+				if (!newName)
+				{
+					return;
+				}
+
+				const trimmed = newName.trim();
+				if (!trimmed)
+				{
+					return;
+				}
+
+				if (snippetLists[trimmed])
+				{
+					alert('Une liste avec ce nom existe déjà.');
+					return;
+				}
+
+				snippetLists[trimmed] = [];
+				if (!activeSnippetList)
+				{
+					activeSnippetList = trimmed;
+				}
+
+				chrome.storage.local.set
+				(
+					{
+						snippetLists: snippetLists,
+						activeSnippetList: activeSnippetList
+					},
+					function ()
+					{
+						loadAllData();
+						showStatus('Liste créée : ' + trimmed);
+					}
+				);
+			}
+		);
 
 		function loadAllData()
 		{
@@ -210,81 +302,28 @@ document.addEventListener
 				null,
 				function (items)
 				{
-					const domainMap = buildDomainMap(items);
-					renderDomainsTable(domainMap);
+					snippetLists = items.snippetLists || {};
+
+					// Migrate old flat domain keys if snippetLists is empty
+					if (Object.keys(snippetLists).length === 0)
+					{
+						const oldKeys = Object.keys(items).filter(k => k !== 'activeSnippetList' && k !== 'floatingList' && k !== 'floatingPos' && k !== 'floatingFontSize' && !k.startsWith('floatingList_') && !k.startsWith('floatingPos_'));
+						oldKeys.forEach
+						(
+							function (key)
+							{
+								if (Array.isArray(items[key]))
+								{
+									snippetLists[key] = items[key];
+								}
+							}
+						);
+					}
+
+					activeSnippetList = items.activeSnippetList || Object.keys(snippetLists)[0] || '';
+					renderListsTable();
 				}
 			);
-		}
-
-		function processExportItems(items)
-		{
-			const exportData = {
-				global: {},
-				local: {}
-			};
-
-			const globalKeys = ['floatingFontSize'];
-			const domainMap = {};
-
-			Object.keys(items).forEach
-			(
-				function (key)
-				{
-					if (globalKeys.includes(key))
-					{
-						if (key === 'floatingFontSize')
-						{
-							const num = parseInt(items[key], 10);
-							exportData.global[key] = isNaN(num) ? 13 : num;
-						}
-						else
-						{
-							exportData.global[key] = items[key];
-						}
-					}
-					else if (key.startsWith('floatingList_'))
-					{
-						const domain = key.replace('floatingList_', '');
-						if (!domainMap[domain])
-						{
-							domainMap[domain] = {};
-						}
-						domainMap[domain].floatingList = items[key];
-					}
-					else if (key.startsWith('floatingPos_'))
-					{
-						const domain = key.replace('floatingPos_', '');
-						if (!domainMap[domain])
-						{
-							domainMap[domain] = {};
-						}
-						domainMap[domain].floatingPos = items[key];
-					}
-					else
-					{
-						if (!domainMap[key])
-						{
-							domainMap[key] = {};
-						}
-						domainMap[key].snippets = items[key];
-					}
-				}
-			);
-
-			exportData.local = domainMap;
-			return exportData;
-		}
-
-		function downloadBackupFile(exportData)
-		{
-			const dataStr = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exportData, null, 2));
-			const downloadAnchor = document.createElement('a');
-			downloadAnchor.setAttribute('href', dataStr);
-			downloadAnchor.setAttribute('download', 'rsi-assist-backup-' + new Date().toISOString().slice(0, 10) + '.json');
-			document.body.appendChild(downloadAnchor);
-			downloadAnchor.click();
-			downloadAnchor.remove();
-			showStatus('Export de toutes les données réussi !');
 		}
 
 		function setupExportListener()
@@ -299,15 +338,29 @@ document.addEventListener
 						null,
 						function (items)
 						{
-							const exportData = processExportItems(items);
-							downloadBackupFile(exportData);
+							const exportData = {
+								snippetLists: items.snippetLists || snippetLists,
+								activeSnippetList: items.activeSnippetList || activeSnippetList,
+								floatingList: !!items.floatingList,
+								floatingPos: items.floatingPos || null,
+								floatingFontSize: parseInt(items.floatingFontSize, 10) || 13
+							};
+
+							const dataStr = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exportData, null, 2));
+							const downloadAnchor = document.createElement('a');
+							downloadAnchor.setAttribute('href', dataStr);
+							downloadAnchor.setAttribute('download', 'rsi-assist-backup-' + new Date().toISOString().slice(0, 10) + '.json');
+							document.body.appendChild(downloadAnchor);
+							downloadAnchor.click();
+							downloadAnchor.remove();
+							showStatus('Export de toutes les données réussi !');
 						}
 					);
 				}
 			);
 		}
 
-		function setupImportTrigger()
+		function setupImportListener()
 		{
 			importBtn.addEventListener
 			(
@@ -317,95 +370,7 @@ document.addEventListener
 					importFile.click();
 				}
 			);
-		}
 
-		function parseGlobalImport(globalObj, flatData)
-		{
-			if (globalObj && typeof globalObj === 'object')
-			{
-				Object.keys(globalObj).forEach
-				(
-					function (key)
-					{
-						if (key === 'floatingFontSize')
-						{
-							const parsedNum = parseInt(globalObj[key], 10);
-							flatData[key] = isNaN(parsedNum) ? 13 : parsedNum;
-						}
-						else
-						{
-							flatData[key] = globalObj[key];
-						}
-					}
-				);
-			}
-		}
-
-		function parseLocalImport(localObj, flatData)
-		{
-			if (localObj && typeof localObj === 'object')
-			{
-				Object.keys(localObj).forEach
-				(
-					function (domain)
-					{
-						const siteData = localObj[domain];
-						if (siteData && typeof siteData === 'object')
-						{
-							if (Array.isArray(siteData.snippets))
-							{
-								flatData[domain] = siteData.snippets;
-							}
-							if (typeof siteData.floatingList === 'boolean')
-							{
-								flatData['floatingList_' + domain] = siteData.floatingList;
-							}
-							if (siteData.floatingPos)
-							{
-								flatData['floatingPos_' + domain] = siteData.floatingPos;
-							}
-						}
-					}
-				);
-			}
-		}
-
-		function processImportData(parsed)
-		{
-			if (!parsed || typeof parsed !== 'object')
-			{
-				throw new Error('Format JSON invalide');
-			}
-
-			const flatData = {};
-			parseGlobalImport(parsed.global, flatData);
-			parseLocalImport(parsed.local, flatData);
-			return flatData;
-		}
-
-		function applyImportedData(flatData)
-		{
-			chrome.storage.local.clear
-			(
-				function ()
-				{
-					chrome.storage.local.set
-					(
-						flatData,
-						function ()
-						{
-							loadAllData();
-							loadFontSizePreference();
-							showStatus('Importation réussie !');
-							importFile.value = '';
-						}
-					);
-				}
-			);
-		}
-
-		function setupImportListener()
-		{
 			importFile.addEventListener
 			(
 				'change',
@@ -423,8 +388,71 @@ document.addEventListener
 						try
 						{
 							const parsed = JSON.parse(event.target.result);
-							const flatData = processImportData(parsed);
-							applyImportedData(flatData);
+							if (!parsed || typeof parsed !== 'object')
+							{
+								throw new Error('Format JSON invalide');
+							}
+
+							const newStorageData = {};
+							if (parsed.snippetLists && typeof parsed.snippetLists === 'object')
+							{
+								newStorageData.snippetLists = parsed.snippetLists;
+							}
+							else if (parsed.local && typeof parsed.local === 'object')
+							{
+								// Support migration from old backup format
+								const lists = {};
+								Object.keys(parsed.local).forEach
+								(
+									function (key)
+									{
+										if (parsed.local[key].snippets && Array.isArray(parsed.local[key].snippets))
+										{
+											lists[key] = parsed.local[key].snippets;
+										}
+									}
+								);
+								newStorageData.snippetLists = lists;
+							}
+
+							if (parsed.activeSnippetList)
+							{
+								newStorageData.activeSnippetList = parsed.activeSnippetList;
+							}
+							if (typeof parsed.floatingList === 'boolean')
+							{
+								newStorageData.floatingList = parsed.floatingList;
+							}
+							if (parsed.floatingPos)
+							{
+								newStorageData.floatingPos = parsed.floatingPos;
+							}
+							if (parsed.global && parsed.global.floatingFontSize)
+							{
+								newStorageData.floatingFontSize = parseInt(parsed.global.floatingFontSize, 10);
+							}
+							else if (parsed.floatingFontSize)
+							{
+								newStorageData.floatingFontSize = parseInt(parsed.floatingFontSize, 10);
+							}
+
+							chrome.storage.local.clear
+							(
+								function ()
+								{
+									chrome.storage.local.set
+									(
+										newStorageData,
+										function ()
+										{
+											loadAllData();
+											loadPreferences();
+											showStatus('Importation réussie !');
+											importFile.value = '';
+										}
+									);
+								}
+							);
 						}
 						catch (error)
 						{
@@ -438,10 +466,9 @@ document.addEventListener
 			);
 		}
 
-		loadFontSizePreference();
+		loadPreferences();
 		setupFontSizeListener();
 		setupExportListener();
-		setupImportTrigger();
 		setupImportListener();
 		loadAllData();
 	}

@@ -1,12 +1,13 @@
 // Popup script for RSI Assist
-// Manages loading, editing, auto-saving, and deleting snippets per exact hostname.
+// Manages list selection, loading, editing, auto-saving, and deleting snippets.
 
 document.addEventListener
 (
 	'DOMContentLoaded',
 	function ()
 	{
-		const hostnameElement = document.getElementById('hostname');
+		const listSelector = document.getElementById('list-selector');
+		const addListBtn = document.getElementById('add-list-btn');
 		const snippetsListElement = document.getElementById('snippets-list');
 		const floatingToggleBtn = document.getElementById('floating-toggle-btn');
 		const configBtn = document.getElementById('config-btn');
@@ -14,63 +15,34 @@ document.addEventListener
 		const clearBtn = document.getElementById('clear-btn');
 		const statusElement = document.getElementById('status');
 
-		let currentHostname = '';
+		let snippetLists = {};
+		let currentListId = '';
 		let floatingEnabledState = false;
 		let saveTimeout = null;
 		let draggedItem = null;
 
-		// Query active tab to get exact hostname
+		// Ensure content script is injected in active tab
 		chrome.tabs.query
 		(
 			{ active: true, currentWindow: true },
 			function (tabs)
 			{
-				if (tabs.length === 0)
+				if (tabs.length > 0 && tabs[0].id)
 				{
-					hostnameElement.textContent = 'Aucun onglet actif';
-					return;
-				}
-
-				const tab = tabs[0];
-				if (!tab.url)
-				{
-					hostnameElement.textContent = 'URL non disponible';
-					return;
-				}
-
-				try
-				{
-					const url = new URL(tab.url);
-					currentHostname = url.hostname;
-					hostnameElement.textContent = currentHostname;
-
-					if (tab.id)
-					{
-						chrome.scripting.executeScript
-						(
+					chrome.scripting.executeScript
+					(
+						{
+							target: { tabId: tabs[0].id },
+							files: ['content.js']
+						},
+						function ()
+						{
+							if (chrome.runtime.lastError)
 							{
-								target: { tabId: tab.id },
-								files: ['content.js']
-							},
-							function ()
-							{
-								if (chrome.runtime.lastError)
-								{
-									console.log('Script injection note:', chrome.runtime.lastError.message);
-								}
-								loadSnippets();
+								console.log('Script injection note:', chrome.runtime.lastError.message);
 							}
-						);
-					}
-					else
-					{
-						loadSnippets();
-					}
-				}
-				catch (error)
-				{
-					hostnameElement.textContent = 'URL invalide';
-					console.error('Error parsing URL:', error);
+						}
+					);
 				}
 			}
 		);
@@ -97,21 +69,12 @@ document.addEventListener
 			'click',
 			function ()
 			{
-				if (!currentHostname)
-				{
-					return;
-				}
-
 				const newState = !floatingEnabledState;
 				updateFloatingToggleUI(newState);
 
-				const floatingKey = 'floatingList_' + currentHostname;
-				const data = {};
-				data[floatingKey] = newState;
-
 				chrome.storage.local.set
 				(
-					data,
+					{ floatingList: newState },
 					function ()
 					{
 						showStatus(newState ? 'Liste flottante activée' : 'Liste flottante désactivée');
@@ -138,7 +101,7 @@ document.addEventListener
 
 		function triggerAutoSave()
 		{
-			if (!currentHostname)
+			if (!currentListId)
 			{
 				return;
 			}
@@ -167,12 +130,15 @@ document.addEventListener
 						}
 					);
 
-					const data = {};
-					data[currentHostname] = snippets;
+					if (!snippetLists[currentListId])
+					{
+						snippetLists[currentListId] = [];
+					}
+					snippetLists[currentListId] = snippets;
 
 					chrome.storage.local.set
 					(
-						data,
+						{ snippetLists: snippetLists },
 						function ()
 						{
 							showStatus('Modifications enregistrées');
@@ -183,42 +149,152 @@ document.addEventListener
 			);
 		}
 
-		function loadSnippets()
+		function loadData()
 		{
-			if (!currentHostname)
-			{
-				return;
-			}
-
-			const floatingKey = 'floatingList_' + currentHostname;
 			chrome.storage.local.get
 			(
-				[currentHostname, floatingKey],
+				['snippetLists', 'activeSnippetList', 'floatingList'],
 				function (result)
 				{
-					const snippets = result[currentHostname] || [];
-					const isFloatingEnabled = !!result[floatingKey];
+					snippetLists = result.snippetLists || {};
 
-					updateFloatingToggleUI(isFloatingEnabled);
-
-					snippetsListElement.innerHTML = '';
-
-					if (snippets.length === 0)
+					// Migrate old flat domain keys if snippetLists is empty
+					if (Object.keys(snippetLists).length === 0)
 					{
-						addSnippetInput('', false);
-					}
-					else
-					{
-						snippets.forEach
+						const oldKeys = Object.keys(result).filter(k => k !== 'activeSnippetList' && k !== 'floatingList' && k !== 'floatingPos' && k !== 'floatingFontSize');
+						oldKeys.forEach
 						(
-							function (snippet)
+							function (key)
 							{
-								addSnippetInput(snippet, false);
+								if (Array.isArray(result[key]))
+								{
+									snippetLists[key] = result[key];
+								}
 							}
 						);
 					}
+
+					if (Object.keys(snippetLists).length === 0)
+					{
+						snippetLists['Défaut'] = [];
+					}
+
+					const listIds = Object.keys(snippetLists);
+					currentListId = result.activeSnippetList;
+					if (!currentListId || !snippetLists[currentListId])
+					{
+						currentListId = listIds[0];
+					}
+
+					floatingEnabledState = !!result.floatingList;
+					updateFloatingToggleUI(floatingEnabledState);
+
+					populateListSelector();
+					renderSnippets();
 				}
 			);
+		}
+
+		function populateListSelector()
+		{
+			listSelector.innerHTML = '';
+			const listIds = Object.keys(snippetLists);
+
+			listIds.forEach
+			(
+				function (listId)
+				{
+					const option = document.createElement('option');
+					option.value = listId;
+					option.textContent = listId;
+					if (listId === currentListId)
+					{
+						option.selected = true;
+					}
+					listSelector.appendChild(option);
+				}
+			);
+		}
+
+		listSelector.addEventListener
+		(
+			'change',
+			function ()
+			{
+				currentListId = listSelector.value;
+				chrome.storage.local.set
+				(
+					{ activeSnippetList: currentListId },
+					function ()
+					{
+						renderSnippets();
+						showStatus('Liste changée : ' + currentListId);
+					}
+				);
+			}
+		);
+
+		addListBtn.addEventListener
+		(
+			'click',
+			function ()
+			{
+				const newName = prompt('Entrez le nom de la nouvelle liste de snippets :');
+				if (!newName)
+				{
+					return;
+				}
+
+				const trimmed = newName.trim();
+				if (!trimmed)
+				{
+					return;
+				}
+
+				if (snippetLists[trimmed])
+				{
+					alert('Une liste avec ce nom existe déjà.');
+					return;
+				}
+
+				snippetLists[trimmed] = [];
+				currentListId = trimmed;
+
+				chrome.storage.local.set
+				(
+					{
+						snippetLists: snippetLists,
+						activeSnippetList: currentListId
+					},
+					function ()
+					{
+						populateListSelector();
+						renderSnippets();
+						showStatus('Liste créée : ' + trimmed);
+					}
+				);
+			}
+		);
+
+		function renderSnippets()
+		{
+			snippetsListElement.innerHTML = '';
+			const snippets = snippetLists[currentListId] || [];
+
+			if (snippets.length === 0)
+			{
+				addSnippetInput('', false);
+			}
+			else
+			{
+				snippets.forEach
+				(
+					function (snippet)
+					{
+						addSnippetInput(snippet, false);
+					}
+				);
+			}
 		}
 
 		function addSnippetInput(value, saveOnChange = true)
@@ -366,23 +442,22 @@ document.addEventListener
 			'click',
 			function ()
 			{
-				if (!currentHostname)
+				if (!currentListId)
 				{
 					return;
 				}
 
-				if (confirm('Voulez-vous vraiment supprimer tous les textes pour ce site ?'))
+				if (confirm('Voulez-vous vraiment vider la liste "' + currentListId + '" ?'))
 				{
-					const floatingKey = 'floatingList_' + currentHostname;
-					chrome.storage.local.remove
+					snippetLists[currentListId] = [];
+					chrome.storage.local.set
 					(
-						[currentHostname, floatingKey],
+						{ snippetLists: snippetLists },
 						function ()
 						{
 							snippetsListElement.innerHTML = '';
 							addSnippetInput('', false);
-							updateFloatingToggleUI(false);
-							showStatus('Supprimé avec succès !');
+							showStatus('Liste vidée avec succès !');
 						}
 					);
 				}
@@ -401,5 +476,7 @@ document.addEventListener
 				2000
 			);
 		}
+
+		loadData();
 	}
 );

@@ -63,11 +63,23 @@ This extension uses a single unified **Manifest V3** `manifest.json` file compat
 
 ### Building for Production
 
-- **Build Extension Package:**
+- **Build for Firefox:**
+  ```bash
+  npm run build:firefox
+  ```
+  Generates a zip package in `web-ext-artifacts/firefox/`.
+
+- **Build for Chrome:**
+  ```bash
+  npm run build:chrome
+  ```
+  Generates a zip package in `web-ext-artifacts/chrome/`.
+
+- **Build for Both Browsers:**
   ```bash
   npm run build
   ```
-  Generates zip packages ready for distribution.
+  Generates zip packages in `web-ext-artifacts/firefox/` and `web-ext-artifacts/chrome/`.
 
 ---
 

@@ -111,7 +111,7 @@
 			}
 		}
 
-		function renderFloatingList(snippets, savedPos, fontSize)
+		function renderFloatingList(snippets, listTitle, savedPos, fontSize)
 		{
 			removeFloatingList();
 
@@ -123,11 +123,6 @@
 			const parsedSize = typeof fontSize === 'number' ? fontSize : parseInt(fontSize, 10);
 			const finalFontSize = (!isNaN(parsedSize) ? parsedSize : 13) + 'px';
 
-			// ==========================================
-			// VIEWPORT BOUNDARY ENFORCEMENT & ADAPTATION
-			// Cleanly separate logic to keep box inside viewport:
-			// Repositions if possible, otherwise resizes.
-			// ==========================================
 			function constrainBoxToViewport(targetBox)
 			{
 				const vw = window.innerWidth;
@@ -142,7 +137,6 @@
 
 				let modified = false;
 
-				// 1. Resize if dimensions exceed viewport
 				if (currentWidth > vw)
 				{
 					currentWidth = vw;
@@ -157,7 +151,6 @@
 					modified = true;
 				}
 
-				// 2. Reposition horizontally if outside viewport
 				if (currentLeft + currentWidth > vw)
 				{
 					currentLeft = Math.max(0, vw - currentWidth);
@@ -170,7 +163,6 @@
 					modified = true;
 				}
 
-				// 3. Reposition vertically if outside viewport
 				if (currentTop + currentHeight > vh)
 				{
 					currentTop = Math.max(0, vh - currentHeight);
@@ -212,7 +204,7 @@
 					border-radius: 8px;
 					box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 					font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-					font-size: ${fontSize};
+					font-size: ${finalFontSize};
 					z-index: 2147483647;
 					box-sizing: border-box;
 					display: flex;
@@ -237,7 +229,7 @@
 					cursor: grabbing;
 				}
 				.rsi-title {
-					font-size: ${fontSize};
+					font-size: ${finalFontSize};
 					letter-spacing: 0.3px;
 				}
 				.rsi-controls {
@@ -250,7 +242,7 @@
 					border: none;
 					color: #ffffff;
 					cursor: pointer;
-					font-size: ${fontSize};
+					font-size: ${finalFontSize};
 					font-weight: bold;
 					padding: 2px 6px;
 					border-radius: 4px;
@@ -281,7 +273,7 @@
 					border: 1px solid #dcdfe6;
 					border-radius: 4px;
 					cursor: pointer;
-					font-size: ${fontSize};
+					font-size: ${finalFontSize};
 					color: #24292e;
 					box-sizing: border-box;
 					transition: background 0.15s ease, border-color 0.15s ease;
@@ -332,7 +324,7 @@
 
 			const titleSpan = document.createElement('span');
 			titleSpan.className = 'rsi-title';
-			titleSpan.textContent = 'RSI Assist';
+			titleSpan.textContent = 'RSI Assist' + (listTitle ? ' (' + listTitle + ')' : '');
 
 			const controlsContainer = document.createElement('div');
 			controlsContainer.className = 'rsi-controls';
@@ -409,13 +401,9 @@
 				{
 					e.preventDefault();
 					e.stopPropagation();
-					const hostname = window.location.hostname;
-					const floatingKey = 'floatingList_' + hostname;
-					const data = {};
-					data[floatingKey] = false;
 					chrome.storage.local.set
 					(
-						data,
+						{ floatingList: false },
 						function ()
 						{
 							removeFloatingList();
@@ -496,7 +484,6 @@
 			shadowRoot.appendChild(style);
 			shadowRoot.appendChild(box);
 
-			// Enforce viewport boundaries immediately and on window resize
 			constrainBoxToViewport(box);
 
 			function onWindowResize()
@@ -515,8 +502,6 @@
 
 			function saveFloatingPosition()
 			{
-				const hostname = window.location.hostname;
-				const posKey = 'floatingPos_' + hostname;
 				const rect = box.getBoundingClientRect();
 				const posData = {
 					left: box.style.left || rect.left + 'px',
@@ -524,12 +509,9 @@
 					width: box.style.width || rect.width + 'px',
 					height: isShaded ? (previousHeight || '') : (box.style.height || rect.height + 'px')
 				};
-				const data = {};
-				data[posKey] = posData;
-				chrome.storage.local.set(data);
+				chrome.storage.local.set({ floatingPos: posData });
 			}
 
-			// Dragging logic
 			header.addEventListener
 			(
 				'mousedown',
@@ -565,7 +547,6 @@
 				}
 			);
 
-			// Resizing logic
 			resizeHandle.addEventListener
 			(
 				'mousedown',
@@ -609,25 +590,30 @@
 
 		function checkAndRenderFloatingList()
 		{
-			const hostname = window.location.hostname;
-			const floatingKey = 'floatingList_' + hostname;
-			const posKey = 'floatingPos_' + hostname;
-
 			chrome.storage.local.get
 			(
-				[hostname, floatingKey, posKey, 'floatingFontSize'],
+				['snippetLists', 'activeSnippetList', 'floatingList', 'floatingPos', 'floatingFontSize'],
 				function (result)
 				{
-					const snippets = result[hostname] || [];
-					const isEnabled = !!result[floatingKey];
-					const pos = result[posKey];
+					const snippetLists = result.snippetLists || {};
+					let activeListId = result.activeSnippetList;
+
+					if (!activeListId || !snippetLists[activeListId])
+					{
+						const listIds = Object.keys(snippetLists);
+						activeListId = listIds.length > 0 ? listIds[0] : '';
+					}
+
+					const snippets = (activeListId && snippetLists[activeListId]) ? snippetLists[activeListId] : [];
+					const isEnabled = !!result.floatingList;
+					const pos = result.floatingPos;
 					const rawFontSize = result.floatingFontSize;
 					const numericFontSize = typeof rawFontSize === 'number' ? rawFontSize : parseInt(rawFontSize, 10);
 					const fontSize = !isNaN(numericFontSize) ? numericFontSize : 13;
 
 					if (isEnabled && snippets.length > 0)
 					{
-						renderFloatingList(snippets, pos, fontSize);
+						renderFloatingList(snippets, activeListId, pos, fontSize);
 					}
 					else
 					{
