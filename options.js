@@ -179,6 +179,14 @@ document.addEventListener
 			const tdActions = document.createElement('td');
 			tdActions.style.display = 'flex';
 			tdActions.style.gap = '8px';
+			tdActions.style.flexWrap = 'wrap';
+
+			const editBtn = document.createElement('button');
+			editBtn.type = 'button';
+			editBtn.className = 'btn-primary';
+			editBtn.textContent = 'Modifier';
+			editBtn.style.padding = '4px 8px';
+			editBtn.style.fontSize = '12px';
 
 			const renameBtn = document.createElement('button');
 			renameBtn.type = 'button';
@@ -210,6 +218,7 @@ document.addEventListener
 				}
 			);
 
+			tdActions.appendChild(editBtn);
 			tdActions.appendChild(renameBtn);
 			tdActions.appendChild(deleteBtn);
 
@@ -217,7 +226,259 @@ document.addEventListener
 			tr.appendChild(tdSnippets);
 			tr.appendChild(tdActions);
 
-			return tr;
+			const detailTr = document.createElement('tr');
+			detailTr.style.display = 'none';
+			const detailTd = document.createElement('td');
+			detailTd.colSpan = 3;
+			detailTd.style.background = '#f8f9fa';
+			detailTd.style.padding = '12px';
+
+			const editorWrapper = document.createElement('div');
+			editorWrapper.style.maxWidth = '600px';
+
+			const snippetsListDiv = document.createElement('div');
+			snippetsListDiv.style.marginBottom = '8px';
+
+			const addSnippetBtn = document.createElement('button');
+			addSnippetBtn.type = 'button';
+			addSnippetBtn.className = 'btn-secondary';
+			addSnippetBtn.textContent = '+ Ajouter un snippet';
+			addSnippetBtn.style.fontSize = '12px';
+			addSnippetBtn.style.padding = '4px 8px';
+
+			editorWrapper.appendChild(snippetsListDiv);
+			editorWrapper.appendChild(addSnippetBtn);
+			detailTd.appendChild(editorWrapper);
+			detailTr.appendChild(detailTd);
+
+			let isExpanded = false;
+			let draggedItem = null;
+			let saveTimeout = null;
+
+			function triggerAutoSave()
+			{
+				if (saveTimeout)
+				{
+					clearTimeout(saveTimeout);
+				}
+
+				saveTimeout = setTimeout
+				(
+					function ()
+					{
+						const inputs = snippetsListDiv.querySelectorAll('input[type="text"]');
+						const updatedSnippets = [];
+						inputs.forEach
+						(
+							function (input)
+							{
+								const trimmed = input.value.trim();
+								if (trimmed.length > 0)
+								{
+									updatedSnippets.push(trimmed);
+								}
+							}
+						);
+
+						snippetLists[listId] = updatedSnippets;
+						tdSnippets.textContent = updatedSnippets.join(', ');
+
+						chrome.storage.local.set
+						(
+							{ snippetLists: snippetLists },
+							function ()
+							{
+								showStatus('Liste "' + listId + '" mise à jour');
+							}
+						);
+					},
+					300
+				);
+			}
+
+			function renderEditorSnippets()
+			{
+				snippetsListDiv.innerHTML = '';
+				const currentSnippets = snippetLists[listId] || [];
+
+				if (currentSnippets.length === 0)
+				{
+					addEditorSnippetInput('');
+				}
+				else
+				{
+					currentSnippets.forEach
+					(
+						function (snippetVal)
+						{
+							addEditorSnippetInput(snippetVal);
+						}
+					);
+				}
+			}
+
+			function addEditorSnippetInput(value)
+			{
+				const container = document.createElement('div');
+				container.className = 'snippet-container';
+				container.draggable = true;
+
+				const handle = document.createElement('span');
+				handle.className = 'snippet-handle';
+				handle.textContent = '☰';
+				handle.title = 'Glisser pour réordonner';
+
+				const input = document.createElement('input');
+				input.type = 'text';
+				input.value = value;
+				input.placeholder = 'Entrez votre texte...';
+
+				const removeBtn = document.createElement('button');
+				removeBtn.type = 'button';
+				removeBtn.className = 'btn-danger';
+				removeBtn.textContent = '✕';
+				removeBtn.title = 'Supprimer';
+				removeBtn.style.padding = '4px 8px';
+				removeBtn.style.fontSize = '12px';
+
+				removeBtn.addEventListener
+				(
+					'click',
+					function ()
+					{
+						container.remove();
+						triggerAutoSave();
+					}
+				);
+
+				container.addEventListener
+				(
+					'dragstart',
+					function (e)
+					{
+						if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON')
+						{
+							e.preventDefault();
+							return;
+						}
+						draggedItem = container;
+						container.classList.add('dragging');
+						e.dataTransfer.effectAllowed = 'move';
+						e.dataTransfer.setData('text/plain', '');
+					}
+				);
+
+				container.addEventListener
+				(
+					'dragend',
+					function ()
+					{
+						container.classList.remove('dragging');
+						snippetsListDiv.querySelectorAll('.snippet-container').forEach
+						(
+							function (c)
+							{
+								c.classList.remove('drag-over');
+							}
+						);
+						draggedItem = null;
+						triggerAutoSave();
+					}
+				);
+
+				container.addEventListener
+				(
+					'dragover',
+					function (e)
+					{
+						e.preventDefault();
+						e.dataTransfer.dropEffect = 'move';
+						container.classList.add('drag-over');
+						if (draggedItem && draggedItem !== container)
+						{
+							const rect = container.getBoundingClientRect();
+							const midpoint = rect.top + rect.height / 2;
+							if (e.clientY < midpoint)
+							{
+								snippetsListDiv.insertBefore(draggedItem, container);
+							}
+							else
+							{
+								snippetsListDiv.insertBefore(draggedItem, container.nextSibling);
+							}
+						}
+					}
+				);
+
+				container.addEventListener
+				(
+					'dragleave',
+					function ()
+					{
+						container.classList.remove('drag-over');
+					}
+				);
+
+				container.addEventListener
+				(
+					'drop',
+					function (e)
+					{
+						e.preventDefault();
+						container.classList.remove('drag-over');
+						triggerAutoSave();
+					}
+				);
+
+				container.appendChild(handle);
+				container.appendChild(input);
+				container.appendChild(removeBtn);
+				snippetsListDiv.appendChild(container);
+			}
+
+			snippetsListDiv.addEventListener
+			(
+				'input',
+				function ()
+				{
+					triggerAutoSave();
+				}
+			);
+
+			addSnippetBtn.addEventListener
+			(
+				'click',
+				function ()
+				{
+					addEditorSnippetInput('');
+					triggerAutoSave();
+				}
+			);
+
+			editBtn.addEventListener
+			(
+				'click',
+				function ()
+				{
+					isExpanded = !isExpanded;
+					if (isExpanded)
+					{
+						detailTr.style.display = '';
+						editBtn.textContent = 'Fermer';
+						renderEditorSnippets();
+					}
+					else
+					{
+						detailTr.style.display = 'none';
+						editBtn.textContent = 'Modifier';
+					}
+				}
+			);
+
+			const fragment = document.createDocumentFragment();
+			fragment.appendChild(tr);
+			fragment.appendChild(detailTr);
+			return fragment;
 		}
 
 		function renderListsTable()
@@ -242,8 +503,8 @@ document.addEventListener
 				function (listId)
 				{
 					const snippets = snippetLists[listId] || [];
-					const row = createListTableRow(listId, snippets);
-					tbody.appendChild(row);
+					const rowFragment = createListTableRow(listId, snippets);
+					tbody.appendChild(rowFragment);
 				}
 			);
 

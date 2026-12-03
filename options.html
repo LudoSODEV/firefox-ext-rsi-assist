@@ -98,6 +98,34 @@
 			border-color: #0060df;
 			outline: none;
 		}
+		.snippet-container {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			margin-bottom: 8px;
+			background: #f1f3f5;
+			border: 1px solid #dcdfe6;
+			border-radius: 4px;
+			padding: 4px 8px;
+			cursor: grab;
+		}
+		.snippet-container:active {
+			cursor: grabbing;
+		}
+		.snippet-container.dragging {
+			opacity: 0.4;
+		}
+		.snippet-container.drag-over {
+			border-color: #0060df;
+			background: #e7f0fd;
+		}
+		.snippet-handle {
+			color: #6c757d;
+			font-weight: bold;
+			cursor: grab;
+			user-select: none;
+			padding: 0 2px;
+		}
 	</style>
 </head>
 <body>
