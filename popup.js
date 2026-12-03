@@ -9,7 +9,6 @@ document.addEventListener
 		const listSelector = document.getElementById('list-selector');
 		const addListBtn = document.getElementById('add-list-btn');
 		const snippetsListElement = document.getElementById('snippets-list');
-		const floatingToggleBtn = document.getElementById('floating-toggle-btn');
 		const configBtn = document.getElementById('config-btn');
 		const addBtn = document.getElementById('add-btn');
 		const clearBtn = document.getElementById('clear-btn');
@@ -17,7 +16,6 @@ document.addEventListener
 
 		let snippetLists = {};
 		let currentListId = '';
-		let floatingEnabledState = false;
 		let saveTimeout = null;
 		let draggedItem = null;
 
@@ -44,42 +42,6 @@ document.addEventListener
 						}
 					);
 				}
-			}
-		);
-
-		function updateFloatingToggleUI(enabled)
-		{
-			floatingEnabledState = enabled;
-			if (enabled)
-			{
-				floatingToggleBtn.textContent = 'Flottante : On';
-				floatingToggleBtn.style.backgroundColor = '#28a745';
-				floatingToggleBtn.style.color = 'white';
-			}
-			else
-			{
-				floatingToggleBtn.textContent = 'Flottante : Off';
-				floatingToggleBtn.style.backgroundColor = '';
-				floatingToggleBtn.style.color = '';
-			}
-		}
-
-		floatingToggleBtn.addEventListener
-		(
-			'click',
-			function ()
-			{
-				const newState = !floatingEnabledState;
-				updateFloatingToggleUI(newState);
-
-				chrome.storage.local.set
-				(
-					{ floatingList: newState },
-					function ()
-					{
-						showStatus(newState ? 'Liste flottante activée' : 'Liste flottante désactivée');
-					}
-				);
 			}
 		);
 
@@ -153,7 +115,7 @@ document.addEventListener
 		{
 			chrome.storage.local.get
 			(
-				['snippetLists', 'activeSnippetList', 'floatingList'],
+				['snippetLists', 'activeSnippetList'],
 				function (result)
 				{
 					snippetLists = result.snippetLists || {};
@@ -161,7 +123,7 @@ document.addEventListener
 					// Migrate old flat domain keys if snippetLists is empty
 					if (Object.keys(snippetLists).length === 0)
 					{
-						const oldKeys = Object.keys(result).filter(k => k !== 'activeSnippetList' && k !== 'floatingList' && k !== 'floatingPos' && k !== 'floatingFontSize');
+						const oldKeys = Object.keys(result).filter(k => k !== 'activeSnippetList' && k !== 'floatingPos' && k !== 'floatingFontSize');
 						oldKeys.forEach
 						(
 							function (key)
@@ -185,9 +147,6 @@ document.addEventListener
 					{
 						currentListId = listIds[0];
 					}
-
-					floatingEnabledState = !!result.floatingList;
-					updateFloatingToggleUI(floatingEnabledState);
 
 					populateListSelector();
 					renderSnippets();

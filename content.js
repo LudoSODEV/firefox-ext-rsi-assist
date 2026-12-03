@@ -401,14 +401,15 @@
 				{
 					e.preventDefault();
 					e.stopPropagation();
-					chrome.storage.local.set
-					(
-						{ floatingList: false },
-						function ()
-						{
-							removeFloatingList();
-						}
-					);
+					removeFloatingList();
+					try
+					{
+						chrome.runtime.sendMessage({ action: 'floatingListClosed' });
+					}
+					catch (e)
+					{
+						// ignore
+					}
 				}
 			);
 
@@ -588,11 +589,11 @@
 			);
 		}
 
-		function checkAndRenderFloatingList()
+		function showFloatingList()
 		{
 			chrome.storage.local.get
 			(
-				['snippetLists', 'activeSnippetList', 'floatingList', 'floatingPos', 'floatingFontSize'],
+				['snippetLists', 'activeSnippetList', 'floatingPos', 'floatingFontSize'],
 				function (result)
 				{
 					const snippetLists = result.snippetLists || {};
@@ -605,19 +606,22 @@
 					}
 
 					const snippets = (activeListId && snippetLists[activeListId]) ? snippetLists[activeListId] : [];
-					const isEnabled = !!result.floatingList;
 					const pos = result.floatingPos;
 					const rawFontSize = result.floatingFontSize;
 					const numericFontSize = typeof rawFontSize === 'number' ? rawFontSize : parseInt(rawFontSize, 10);
 					const fontSize = !isNaN(numericFontSize) ? numericFontSize : 13;
 
-					if (isEnabled && snippets.length > 0)
+					if (snippets.length > 0)
 					{
 						renderFloatingList(snippets, activeListId, pos, fontSize);
-					}
-					else
-					{
-						removeFloatingList();
+						try
+						{
+							chrome.runtime.sendMessage({ action: 'floatingListOpened' });
+						}
+						catch (e)
+						{
+							// ignore
+						}
 					}
 				}
 			);
@@ -633,7 +637,7 @@
 				}
 				else if (request.action === 'showFloatingList')
 				{
-					checkAndRenderFloatingList();
+					showFloatingList();
 				}
 			}
 		);
@@ -642,24 +646,11 @@
 		(
 			function (changes, areaName)
 			{
-				if (areaName === 'local')
+				if (areaName === 'local' && document.getElementById(HOST_ID))
 				{
-					checkAndRenderFloatingList();
+					showFloatingList();
 				}
 			}
 		);
-
-		if (document.readyState === 'loading')
-		{
-			document.addEventListener
-			(
-				'DOMContentLoaded',
-				checkAndRenderFloatingList
-			);
-		}
-		else
-		{
-			checkAndRenderFloatingList();
-		}
 	}
 )();
