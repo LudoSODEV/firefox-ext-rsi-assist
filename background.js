@@ -1,12 +1,47 @@
 // Background script for RSI Assist
 // Manages action popup routing based on whether the floating list is displayed on the active tab.
 
+const floatingListOpenTabs = new Set();
+
+function canDisplayFloatingList(url)
+{
+	if (!url)
+	{
+		return false;
+	}
+	return url.startsWith('http://') || url.startsWith('https://');
+}
+
+function updateTabAction(tabId, url)
+{
+	if (!canDisplayFloatingList(url))
+	{
+		chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
+	}
+	else if (floatingListOpenTabs.has(tabId))
+	{
+		chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
+	}
+	else
+	{
+		chrome.action.setPopup({ tabId: tabId, popup: '' });
+	}
+}
+
 // Initialize action popup on install or startup
 chrome.runtime.onInstalled.addListener
 (
 	function ()
 	{
-		updateActiveTabActionPopup();
+		updateActiveTabAction();
+	}
+);
+
+chrome.runtime.onStartup.addListener
+(
+	function ()
+	{
+		updateActiveTabAction();
 	}
 );
 
@@ -15,7 +50,17 @@ chrome.tabs.onActivated.addListener
 (
 	function (activeInfo)
 	{
-		chrome.action.setPopup({ tabId: activeInfo.tabId, popup: '' });
+		chrome.tabs.get(activeInfo.tabId, function (tab)
+		{
+			if (tab && tab.url)
+			{
+				updateTabAction(activeInfo.tabId, tab.url);
+			}
+			else
+			{
+				chrome.action.setPopup({ tabId: activeInfo.tabId, popup: '' });
+			}
+		});
 	}
 );
 
@@ -23,14 +68,25 @@ chrome.tabs.onUpdated.addListener
 (
 	function (tabId, changeInfo, tab)
 	{
-		if (changeInfo.status === 'complete' && tab.active)
+		if (changeInfo.url || changeInfo.status === 'complete')
 		{
-			chrome.action.setPopup({ tabId: tabId, popup: '' });
+			if (tab && tab.url)
+			{
+				updateTabAction(tabId, tab.url);
+			}
 		}
 	}
 );
 
-function updateActiveTabActionPopup()
+chrome.tabs.onRemoved.addListener
+(
+	function (tabId)
+	{
+		floatingListOpenTabs.delete(tabId);
+	}
+);
+
+function updateActiveTabAction()
 {
 	chrome.tabs.query
 	(
@@ -39,19 +95,29 @@ function updateActiveTabActionPopup()
 		{
 			if (tabs.length > 0 && tabs[0].id)
 			{
-				chrome.action.setPopup({ tabId: tabs[0].id, popup: '' });
+				updateTabAction(tabs[0].id, tabs[0].url);
 			}
 		}
 	);
 }
 
-// Handle toolbar icon click when floating list is NOT displayed (popup is empty)
+// Handle toolbar icon click when floating list is NOT displayed and popup is empty
 chrome.action.onClicked.addListener
 (
 	function (tab)
 	{
 		if (tab && tab.id)
 		{
+			if (!canDisplayFloatingList(tab.url))
+			{
+				chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
+				if (chrome.action.openPopup)
+				{
+					chrome.action.openPopup().catch(() => {});
+				}
+				return;
+			}
+
 			chrome.scripting.executeScript
 			(
 				{
@@ -63,6 +129,12 @@ chrome.action.onClicked.addListener
 					if (chrome.runtime.lastError)
 					{
 						console.log('Script injection note:', chrome.runtime.lastError.message);
+						chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
+						if (chrome.action.openPopup)
+						{
+							chrome.action.openPopup().catch(() => {});
+						}
+						return;
 					}
 					chrome.tabs.sendMessage
 					(
@@ -86,10 +158,12 @@ chrome.runtime.onMessage.addListener
 		{
 			if (request.action === 'floatingListOpened')
 			{
+				floatingListOpenTabs.add(sender.tab.id);
 				chrome.action.setPopup({ tabId: sender.tab.id, popup: 'popup.html' });
 			}
 			else if (request.action === 'floatingListClosed')
 			{
+				floatingListOpenTabs.delete(sender.tab.id);
 				chrome.action.setPopup({ tabId: sender.tab.id, popup: '' });
 			}
 		}
