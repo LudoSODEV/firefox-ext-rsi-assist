@@ -104,8 +104,7 @@ chrome.action.onClicked.addListener
 				return;
 			}
 
-			chrome.action.setPopup({ tabId: tab.id, popup: '' });
-
+			// First, try sending message in case content script is already injected
 			chrome.tabs.sendMessage
 			(
 				tab.id,
@@ -116,6 +115,7 @@ chrome.action.onClicked.addListener
 				{
 					if (chrome.runtime.lastError || !response)
 					{
+						// Content script not present yet, inject it using activeTab permission
 						chrome.scripting.executeScript
 						(
 							{
@@ -148,6 +148,7 @@ chrome.action.onClicked.addListener
 
 					if (response.isOpen)
 					{
+						// Already open -> show popup menu
 						chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
 						if (chrome.action.openPopup)
 						{
@@ -156,6 +157,7 @@ chrome.action.onClicked.addListener
 					}
 					else
 					{
+						// Not open -> show floating list
 						chrome.tabs.sendMessage
 						(
 							tab.id,
