@@ -91,6 +91,70 @@ function updateActiveTabAction()
 	);
 }
 
+function checkAndToggleFloatingList(tabId)
+{
+	chrome.tabs.sendMessage
+	(
+		tabId,
+		{
+			action: 'checkFloatingList'
+		},
+		function (response)
+		{
+			if (chrome.runtime.lastError || !response)
+			{
+				chrome.scripting.executeScript
+				(
+					{
+						target: { tabId: tabId },
+						files: ['content.js']
+					},
+					function ()
+					{
+						if (chrome.runtime.lastError)
+						{
+							console.log('Script injection note:', chrome.runtime.lastError.message);
+							chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
+							if (chrome.action.openPopup)
+							{
+								chrome.action.openPopup().catch(() => {});
+							}
+							return;
+						}
+
+						chrome.tabs.sendMessage
+						(
+							tabId,
+							{
+								action: 'showFloatingList'
+							}
+						);
+					}
+				);
+				return;
+			}
+
+			if (response.isOpen)
+			{
+				chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
+				if (chrome.action.openPopup)
+				{
+					chrome.action.openPopup().catch(() => {});
+				}
+				return;
+			}
+
+			chrome.tabs.sendMessage
+			(
+				tabId,
+				{
+					action: 'showFloatingList'
+				}
+			);
+		}
+	);
+}
+
 // Handle toolbar icon click
 chrome.action.onClicked.addListener
 (
@@ -112,67 +176,7 @@ chrome.action.onClicked.addListener
 		}
 
 		chrome.action.setPopup({ tabId: tab.id, popup: '' });
-
-		chrome.tabs.sendMessage
-		(
-			tab.id,
-			{
-				action: 'checkFloatingList'
-			},
-			function (response)
-			{
-				if (chrome.runtime.lastError || !response)
-				{
-					chrome.scripting.executeScript
-					(
-						{
-							target: { tabId: tab.id },
-							files: ['content.js']
-						},
-						function ()
-						{
-							if (chrome.runtime.lastError)
-							{
-								console.log('Script injection note:', chrome.runtime.lastError.message);
-								chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
-								if (chrome.action.openPopup)
-								{
-									chrome.action.openPopup().catch(() => {});
-								}
-								return;
-							}
-
-							chrome.tabs.sendMessage
-							(
-								tab.id,
-								{
-									action: 'showFloatingList'
-								}
-							);
-						}
-					);
-					return;
-				}
-
-				if (response.isOpen)
-				{
-					chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
-					if (chrome.action.openPopup)
-					{
-						chrome.action.openPopup().catch(() => {});
-					}
-					return;
-				}
-
-				chrome.tabs.sendMessage
-				(
-					tab.id,
-					{
-						action: 'showFloatingList'
-					}
-				);
-			}
-		);
+		checkAndToggleFloatingList(tab.id);
 	}
 );
 
