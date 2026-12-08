@@ -3,21 +3,29 @@
 
 function canDisplayFloatingList(url)
 {
+	console.log('RSI Assist Debug: checking if URL can display floating list:', url);
 	if (!url)
 	{
+		console.log('RSI Assist Debug: URL is empty/falsy, returning false.');
 		return false;
 	}
-	return url.startsWith('http://') || url.startsWith('https://');
+
+	const result = url.startsWith('http://') || url.startsWith('https://');
+	console.log('RSI Assist Debug: canDisplayFloatingList result:', result);
+	return result;
 }
 
 function updateTabAction(tabId, url)
 {
+	console.log('RSI Assist Debug: updateTabAction for tabId:', tabId, 'url:', url);
 	if (!canDisplayFloatingList(url))
 	{
+		console.log('RSI Assist Debug: URL cannot display floating list. Setting popup to popup.html');
 		chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
 		return;
 	}
 
+	console.log('RSI Assist Debug: URL can display floating list. Setting popup to empty (onClicked).');
 	chrome.action.setPopup({ tabId: tabId, popup: '' });
 }
 
@@ -93,6 +101,7 @@ function updateActiveTabAction()
 
 function checkAndToggleFloatingList(tabId)
 {
+	console.log('RSI Assist Debug: checkAndToggleFloatingList called for tabId:', tabId);
 	chrome.tabs.sendMessage
 	(
 		tabId,
@@ -103,6 +112,8 @@ function checkAndToggleFloatingList(tabId)
 		{
 			if (chrome.runtime.lastError || !response)
 			{
+				console.log('RSI Assist Debug: checkFloatingList failed or content script not present:', chrome.runtime.lastError ? chrome.runtime.lastError.message : 'no response');
+				console.log('RSI Assist Debug: attempting to inject content.js into tabId:', tabId);
 				chrome.scripting.executeScript
 				(
 					{
@@ -113,7 +124,7 @@ function checkAndToggleFloatingList(tabId)
 					{
 						if (chrome.runtime.lastError)
 						{
-							console.log('Script injection note:', chrome.runtime.lastError.message);
+							console.log('RSI Assist Debug: Script injection error:', chrome.runtime.lastError.message);
 							chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
 							if (chrome.action.openPopup)
 							{
@@ -122,6 +133,7 @@ function checkAndToggleFloatingList(tabId)
 							return;
 						}
 
+						console.log('RSI Assist Debug: Script injected successfully. Sending showFloatingList message.');
 						chrome.tabs.sendMessage
 						(
 							tabId,
@@ -134,8 +146,10 @@ function checkAndToggleFloatingList(tabId)
 				return;
 			}
 
+			console.log('RSI Assist Debug: checkFloatingList response received. isOpen:', response.isOpen);
 			if (response.isOpen)
 			{
+				console.log('RSI Assist Debug: Floating list is open. Displaying popup menu.');
 				chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
 				if (chrome.action.openPopup)
 				{
@@ -144,6 +158,7 @@ function checkAndToggleFloatingList(tabId)
 				return;
 			}
 
+			console.log('RSI Assist Debug: Floating list is not open. Displaying floating list.');
 			chrome.tabs.sendMessage
 			(
 				tabId,
@@ -160,13 +175,16 @@ chrome.action.onClicked.addListener
 (
 	function (tab)
 	{
+		console.log('RSI Assist Debug: action button clicked on tab:', tab);
 		if (!tab || !tab.id)
 		{
+			console.log('RSI Assist Debug: tab or tab.id is missing.');
 			return;
 		}
 
 		if (!canDisplayFloatingList(tab.url))
 		{
+			console.log('RSI Assist Debug: clicked tab URL cannot display floating list. Setting popup and opening popup menu.');
 			chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
 			if (chrome.action.openPopup)
 			{
@@ -175,6 +193,7 @@ chrome.action.onClicked.addListener
 			return;
 		}
 
+		console.log('RSI Assist Debug: clicked tab URL can display floating list. Checking state...');
 		chrome.action.setPopup({ tabId: tab.id, popup: '' });
 		checkAndToggleFloatingList(tab.id);
 	}
