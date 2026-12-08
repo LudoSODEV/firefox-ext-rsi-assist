@@ -1,6 +1,6 @@
 {
 	"name": "rsi-assist",
-	"version": "1.3.10",
+	"version": "1.3.11",
 	"description": "Assistant de prévention des TMS pour la saisie répétitive",
 	"license": "MIT",
 	"scripts": {
