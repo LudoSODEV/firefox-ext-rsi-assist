@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "RSI Assist",
-	"version": "1.3.6",
+	"version": "1.3.8",
 	"description": "Assistant de prévention des TMS pour la saisie répétitive",
 	"author": "Ludovic ARNAUD",
 	"developer": {
