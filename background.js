@@ -1,8 +1,6 @@
 // Background script for RSI Assist
 // Manages action popup routing based on whether the floating list is displayed on the active tab.
 
-const floatingListOpenTabs = new Set();
-
 function canDisplayFloatingList(url)
 {
 	if (!url)
@@ -15,10 +13,6 @@ function canDisplayFloatingList(url)
 function updateTabAction(tabId, url)
 {
 	if (!canDisplayFloatingList(url))
-	{
-		chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
-	}
-	else if (floatingListOpenTabs.has(tabId))
 	{
 		chrome.action.setPopup({ tabId: tabId, popup: 'popup.html' });
 	}
@@ -78,14 +72,6 @@ chrome.tabs.onUpdated.addListener
 	}
 );
 
-chrome.tabs.onRemoved.addListener
-(
-	function (tabId)
-	{
-		floatingListOpenTabs.delete(tabId);
-	}
-);
-
 function updateActiveTabAction()
 {
 	chrome.tabs.query
@@ -101,7 +87,7 @@ function updateActiveTabAction()
 	);
 }
 
-// Handle toolbar icon click when floating list is NOT displayed and popup is empty
+// Handle toolbar icon click
 chrome.action.onClicked.addListener
 (
 	function (tab)
@@ -118,31 +104,66 @@ chrome.action.onClicked.addListener
 				return;
 			}
 
-			chrome.scripting.executeScript
+			chrome.action.setPopup({ tabId: tab.id, popup: '' });
+
+			chrome.tabs.sendMessage
 			(
+				tab.id,
 				{
-					target: { tabId: tab.id },
-					files: ['content.js']
+					action: 'checkFloatingList'
 				},
-				function ()
+				function (response)
 				{
-					if (chrome.runtime.lastError)
+					if (chrome.runtime.lastError || !response)
 					{
-						console.log('Script injection note:', chrome.runtime.lastError.message);
+						chrome.scripting.executeScript
+						(
+							{
+								target: { tabId: tab.id },
+								files: ['content.js']
+							},
+							function ()
+							{
+								if (chrome.runtime.lastError)
+								{
+									console.log('Script injection note:', chrome.runtime.lastError.message);
+									chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
+									if (chrome.action.openPopup)
+									{
+										chrome.action.openPopup().catch(() => {});
+									}
+									return;
+								}
+								chrome.tabs.sendMessage
+								(
+									tab.id,
+									{
+										action: 'showFloatingList'
+									}
+								);
+							}
+						);
+						return;
+					}
+
+					if (response.isOpen)
+					{
 						chrome.action.setPopup({ tabId: tab.id, popup: 'popup.html' });
 						if (chrome.action.openPopup)
 						{
 							chrome.action.openPopup().catch(() => {});
 						}
-						return;
 					}
-					chrome.tabs.sendMessage
-					(
-						tab.id,
-						{
-							action: 'showFloatingList'
-						}
-					);
+					else
+					{
+						chrome.tabs.sendMessage
+						(
+							tab.id,
+							{
+								action: 'showFloatingList'
+							}
+						);
+					}
 				}
 			);
 		}
@@ -158,12 +179,10 @@ chrome.runtime.onMessage.addListener
 		{
 			if (request.action === 'floatingListOpened')
 			{
-				floatingListOpenTabs.add(sender.tab.id);
 				chrome.action.setPopup({ tabId: sender.tab.id, popup: 'popup.html' });
 			}
 			else if (request.action === 'floatingListClosed')
 			{
-				floatingListOpenTabs.delete(sender.tab.id);
 				chrome.action.setPopup({ tabId: sender.tab.id, popup: '' });
 			}
 		}

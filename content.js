@@ -117,6 +117,29 @@
 
 			if (!document.body)
 			{
+				if (document.readyState === 'loading')
+				{
+					window.addEventListener
+					(
+						'DOMContentLoaded',
+						function ()
+						{
+							renderFloatingList(snippets, listTitle, savedPos, fontSize);
+						},
+						{ once: true }
+					);
+				}
+				else
+				{
+					setTimeout
+					(
+						function ()
+						{
+							renderFloatingList(snippets, listTitle, savedPos, fontSize);
+						},
+						100
+					);
+				}
 				return;
 			}
 
@@ -631,14 +654,20 @@
 		(
 			function (request, sender, sendResponse)
 			{
-				if (request.action === 'insertText')
+				if (request.action === 'checkFloatingList')
+				{
+					sendResponse({ isOpen: !!document.getElementById(HOST_ID) });
+				}
+				else if (request.action === 'insertText')
 				{
 					insertText(request.text);
 				}
 				else if (request.action === 'showFloatingList')
 				{
 					showFloatingList();
+					sendResponse({ success: true });
 				}
+				return true;
 			}
 		);
 
