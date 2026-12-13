@@ -584,7 +584,6 @@ document.addEventListener
 					const exportData = {
 						snippetLists: items.snippetLists || snippetLists,
 						activeSnippetList: items.activeSnippetList || activeSnippetList,
-						floatingList: !!items.floatingList,
 						floatingPos: items.floatingPos || null,
 						floatingFontSize: parseInt(items.floatingFontSize, 10) || 13
 					};
@@ -649,10 +648,6 @@ document.addEventListener
 					if (parsed.activeSnippetList)
 					{
 						newStorageData.activeSnippetList = parsed.activeSnippetList;
-					}
-					if (typeof parsed.floatingList === 'boolean')
-					{
-						newStorageData.floatingList = parsed.floatingList;
 					}
 					if (parsed.floatingPos)
 					{
