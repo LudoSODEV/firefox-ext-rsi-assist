@@ -38,7 +38,7 @@ document.addEventListener
 			(
 				{
 					target: { tabId: tabs[0].id },
-					files: ['content.js']
+					files: ['storage.js', 'content.js']
 				},
 				handleScriptInjectionResult
 			);
@@ -97,7 +97,7 @@ document.addEventListener
 					}
 					snippetLists[currentListId] = snippets;
 
-					chrome.storage.local.set
+					Storage.set
 					(
 						{ snippetLists: snippetLists },
 						function handleStorageSetAfterAutoSave()
@@ -110,17 +110,11 @@ document.addEventListener
 			);
 		}
 
-		function handleStorageGetResult(result)
+		function handleStorageLoaded(loadedLists, activeList)
 		{
-			snippetLists = result.snippetLists || {};
-
-			if (Object.keys(snippetLists).length === 0)
-			{
-				snippetLists['Défaut'] = [];
-			}
-
+			snippetLists = loadedLists;
 			const listIds = Object.keys(snippetLists);
-			currentListId = result.activeSnippetList;
+			currentListId = activeList;
 			if (!currentListId || !snippetLists[currentListId])
 			{
 				currentListId = listIds[0];
@@ -132,7 +126,7 @@ document.addEventListener
 
 		function loadData()
 		{
-			chrome.storage.local.get(['snippetLists', 'activeSnippetList'], handleStorageGetResult);
+			Storage.loadSnippetLists(handleStorageLoaded);
 		}
 
 		function populateListSelector()
@@ -159,7 +153,7 @@ document.addEventListener
 		function handleListSelectorChange()
 		{
 			currentListId = listSelector.value;
-			chrome.storage.local.set
+			Storage.set
 			(
 				{ activeSnippetList: currentListId },
 				function handleStorageSetAfterSelectorChange()
@@ -202,7 +196,7 @@ document.addEventListener
 			snippetLists[trimmed] = [];
 			currentListId = trimmed;
 
-			chrome.storage.local.set
+			Storage.set
 			(
 				{
 					snippetLists: snippetLists,
@@ -390,7 +384,7 @@ document.addEventListener
 			}
 
 			snippetLists[currentListId] = [];
-			chrome.storage.local.set
+			Storage.set
 			(
 				{ snippetLists: snippetLists },
 				function handleStorageAfterClear()

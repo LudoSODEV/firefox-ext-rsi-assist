@@ -30,6 +30,7 @@
 	"background": {
 		"service_worker": "background.js",
 		"scripts": [
+			"storage.js",
 			"background.js"
 		]
 	},

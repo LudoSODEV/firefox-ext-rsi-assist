@@ -48,7 +48,7 @@ function handleSendMessageError(tabId)
 	(
 		{
 			target: { tabId: tabId },
-			files: ['content.js']
+			files: ['storage.js', 'content.js']
 		},
 		function handleExecutedScript()
 		{

@@ -392,7 +392,7 @@
 					width: box.style.width || rect.width + 'px',
 					height: isShaded ? (previousHeight || '') : (box.style.height || rect.height + 'px')
 				};
-				chrome.storage.local.set({ floatingPos: posData });
+				Storage.set({ floatingPos: posData });
 			}
 
 			shadeBtn.addEventListener
@@ -662,7 +662,7 @@
 
 		function showFloatingList()
 		{
-			chrome.storage.local.get
+			Storage.get
 			(
 				['snippetLists', 'activeSnippetList', 'floatingPos', 'floatingFontSize'],
 				handleStorageGetResult
@@ -702,7 +702,7 @@
 		}
 
 		chrome.runtime.onMessage.addListener(handleRuntimeMessage);
-		chrome.storage.onChanged.addListener(handleStorageChanged);
+		Storage.onChanged(handleStorageChanged);
 	}
 )();
 

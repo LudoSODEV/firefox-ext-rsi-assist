@@ -68,14 +68,14 @@ document.addEventListener
 
 		function loadPreferences()
 		{
-			chrome.storage.local.get(['floatingFontSize'], handlePreferencesGet);
+			Storage.get(['floatingFontSize'], handlePreferencesGet);
 		}
 
 		function handleFontSizeInput()
 		{
 			const val = parseInt(fontSizeSlider.value, 10);
 			applyFontSize(val);
-			chrome.storage.local.set
+			Storage.set
 			(
 				{ floatingFontSize: val },
 				function handleFontSizeSet()
@@ -110,7 +110,7 @@ document.addEventListener
 				activeSnippetList = listIds.length > 0 ? listIds[0] : '';
 			}
 
-			chrome.storage.local.set
+			Storage.set
 			(
 				{
 					snippetLists: snippetLists,
@@ -157,7 +157,7 @@ document.addEventListener
 				activeSnippetList = trimmed;
 			}
 
-			chrome.storage.local.set
+			Storage.set
 			(
 				{
 					snippetLists: snippetLists,
@@ -547,7 +547,7 @@ document.addEventListener
 				activeSnippetList = trimmed;
 			}
 
-			chrome.storage.local.set
+			Storage.set
 			(
 				{
 					snippetLists: snippetLists,
@@ -571,12 +571,12 @@ document.addEventListener
 
 		function loadAllData()
 		{
-			chrome.storage.local.get(null, handleLoadAllData);
+			Storage.get(null, handleLoadAllData);
 		}
 
 		function handleExportClick()
 		{
-			chrome.storage.local.get
+			Storage.get
 			(
 				null,
 				function handleExportStorageGet(items)
@@ -667,11 +667,11 @@ document.addEventListener
 						newStorageData.floatingFontSize = parseInt(parsed.floatingFontSize, 10);
 					}
 
-					chrome.storage.local.clear
+					Storage.clear
 					(
 						function handleStorageClear()
 						{
-							chrome.storage.local.set
+							Storage.set
 							(
 								newStorageData,
 								function handleStorageSetAfterImport()
