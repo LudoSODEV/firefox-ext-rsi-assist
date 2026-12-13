@@ -56,6 +56,37 @@
 			element.dispatchEvent(keyupEvent);
 		}
 
+		function handleInputInsertion(activeElement, text)
+		{
+			const start = activeElement.selectionStart;
+			const end = activeElement.selectionEnd;
+			const value = activeElement.value;
+
+			activeElement.value = value.substring(0, start) + text + value.substring(end);
+			activeElement.selectionStart = activeElement.selectionEnd = start + text.length;
+
+			activeElement.dispatchEvent(new Event('input', { bubbles: true }));
+			activeElement.dispatchEvent(new Event('change', { bubbles: true }));
+		}
+
+		function handleContentEditableInsertion(text)
+		{
+			const selection = window.getSelection();
+			if (selection.rangeCount <= 0)
+			{
+				return;
+			}
+
+			const range = selection.getRangeAt(0);
+			range.deleteContents();
+			const textNode = document.createTextNode(text);
+			range.insertNode(textNode);
+			range.setStartAfter(textNode);
+			range.setEndAfter(textNode);
+			selection.removeAllRanges();
+			selection.addRange(range);
+		}
+
 		function insertText(text)
 		{
 			const activeElement = document.activeElement;
@@ -66,35 +97,16 @@
 
 			if (activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA')
 			{
-				const start = activeElement.selectionStart;
-				const end = activeElement.selectionEnd;
-				const value = activeElement.value;
-
-				activeElement.value = value.substring(0, start) + text + value.substring(end);
-				activeElement.selectionStart = activeElement.selectionEnd = start + text.length;
-
-				activeElement.dispatchEvent(new Event('input', { bubbles: true }));
-				activeElement.dispatchEvent(new Event('change', { bubbles: true }));
+				handleInputInsertion(activeElement, text);
 			}
 			else if (activeElement.isContentEditable)
 			{
-				const selection = window.getSelection();
-				if (selection.rangeCount > 0)
-				{
-					const range = selection.getRangeAt(0);
-					range.deleteContents();
-					const textNode = document.createTextNode(text);
-					range.insertNode(textNode);
-					range.setStartAfter(textNode);
-					range.setEndAfter(textNode);
-					selection.removeAllRanges();
-					selection.addRange(range);
-				}
+				handleContentEditableInsertion(text);
 			}
 
 			setTimeout
 			(
-				function ()
+				function handleTabTimeout()
 				{
 					simulateTabKey(activeElement);
 				},
@@ -111,6 +123,90 @@
 			}
 		}
 
+		function constrainBoxToViewport(targetBox)
+		{
+			const vw = window.innerWidth;
+			const vh = window.innerHeight;
+			const rect = targetBox.getBoundingClientRect();
+
+			let currentLeft = rect.left;
+			let currentTop = rect.top;
+			let currentWidth = rect.width;
+			let currentHeight = rect.height;
+			let modified = false;
+
+			if (currentWidth > vw)
+			{
+				currentWidth = vw;
+				targetBox.style.width = currentWidth + 'px';
+				modified = true;
+			}
+
+			if (currentHeight > vh)
+			{
+				currentHeight = vh;
+				targetBox.style.height = currentHeight + 'px';
+				modified = true;
+			}
+
+			if (currentLeft + currentWidth > vw)
+			{
+				currentLeft = Math.max(0, vw - currentWidth);
+				modified = true;
+			}
+
+			if (currentLeft < 0)
+			{
+				currentLeft = 0;
+				modified = true;
+			}
+
+			if (currentTop + currentHeight > vh)
+			{
+				currentTop = Math.max(0, vh - currentHeight);
+				modified = true;
+			}
+
+			if (currentTop < 0)
+			{
+				currentTop = 0;
+				modified = true;
+			}
+
+			if (modified)
+			{
+				targetBox.style.right = 'auto';
+				targetBox.style.left = currentLeft + 'px';
+				targetBox.style.top = currentTop + 'px';
+			}
+		}
+
+		function applySavedPosition(box, savedPos)
+		{
+			if (!savedPos)
+			{
+				return;
+			}
+
+			if (savedPos.left)
+			{
+				box.style.left = savedPos.left;
+				box.style.right = 'auto';
+			}
+			if (savedPos.top)
+			{
+				box.style.top = savedPos.top;
+			}
+			if (savedPos.width)
+			{
+				box.style.width = savedPos.width;
+			}
+			if (savedPos.height)
+			{
+				box.style.height = savedPos.height;
+			}
+		}
+
 		function renderFloatingList(snippets, listTitle, savedPos, fontSize)
 		{
 			removeFloatingList();
@@ -122,7 +218,7 @@
 					window.addEventListener
 					(
 						'DOMContentLoaded',
-						function ()
+						function handleDOMContentLoaded()
 						{
 							renderFloatingList(snippets, listTitle, savedPos, fontSize);
 						},
@@ -133,7 +229,7 @@
 				{
 					setTimeout
 					(
-						function ()
+						function handleReadyTimeout()
 						{
 							renderFloatingList(snippets, listTitle, savedPos, fontSize);
 						},
@@ -145,66 +241,6 @@
 
 			const parsedSize = typeof fontSize === 'number' ? fontSize : parseInt(fontSize, 10);
 			const finalFontSize = (!isNaN(parsedSize) ? parsedSize : 13) + 'px';
-
-			function constrainBoxToViewport(targetBox)
-			{
-				const vw = window.innerWidth;
-				const vh = window.innerHeight;
-
-				const rect = targetBox.getBoundingClientRect();
-
-				let currentLeft = rect.left;
-				let currentTop = rect.top;
-				let currentWidth = rect.width;
-				let currentHeight = rect.height;
-
-				let modified = false;
-
-				if (currentWidth > vw)
-				{
-					currentWidth = vw;
-					targetBox.style.width = currentWidth + 'px';
-					modified = true;
-				}
-
-				if (currentHeight > vh)
-				{
-					currentHeight = vh;
-					targetBox.style.height = currentHeight + 'px';
-					modified = true;
-				}
-
-				if (currentLeft + currentWidth > vw)
-				{
-					currentLeft = Math.max(0, vw - currentWidth);
-					modified = true;
-				}
-
-				if (currentLeft < 0)
-				{
-					currentLeft = 0;
-					modified = true;
-				}
-
-				if (currentTop + currentHeight > vh)
-				{
-					currentTop = Math.max(0, vh - currentHeight);
-					modified = true;
-				}
-
-				if (currentTop < 0)
-				{
-					currentTop = 0;
-					modified = true;
-				}
-
-				if (modified)
-				{
-					targetBox.style.right = 'auto';
-					targetBox.style.left = currentLeft + 'px';
-					targetBox.style.top = currentTop + 'px';
-				}
-			}
 
 			const host = document.createElement('div');
 			host.id = HOST_ID;
@@ -320,27 +356,7 @@
 
 			const box = document.createElement('div');
 			box.className = 'rsi-box';
-
-			if (savedPos)
-			{
-				if (savedPos.left)
-				{
-					box.style.left = savedPos.left;
-					box.style.right = 'auto';
-				}
-				if (savedPos.top)
-				{
-					box.style.top = savedPos.top;
-				}
-				if (savedPos.width)
-				{
-					box.style.width = savedPos.width;
-				}
-				if (savedPos.height)
-				{
-					box.style.height = savedPos.height;
-				}
-			}
+			applySavedPosition(box, savedPos);
 
 			const header = document.createElement('div');
 			header.className = 'rsi-header';
@@ -367,10 +383,22 @@
 			let isShaded = false;
 			let previousHeight = '';
 
+			function saveFloatingPosition()
+			{
+				const rect = box.getBoundingClientRect();
+				const posData = {
+					left: box.style.left || rect.left + 'px',
+					top: box.style.top || rect.top + 'px',
+					width: box.style.width || rect.width + 'px',
+					height: isShaded ? (previousHeight || '') : (box.style.height || rect.height + 'px')
+				};
+				chrome.storage.local.set({ floatingPos: posData });
+			}
+
 			shadeBtn.addEventListener
 			(
 				'mousedown',
-				function (e)
+				function handleShadeMouseDown(e)
 				{
 					e.preventDefault();
 					e.stopPropagation();
@@ -380,7 +408,7 @@
 			shadeBtn.addEventListener
 			(
 				'click',
-				function (e)
+				function handleShadeClick(e)
 				{
 					e.preventDefault();
 					e.stopPropagation();
@@ -410,7 +438,7 @@
 			closeBtn.addEventListener
 			(
 				'mousedown',
-				function (e)
+				function handleCloseMouseDown(e)
 				{
 					e.preventDefault();
 					e.stopPropagation();
@@ -420,7 +448,7 @@
 			closeBtn.addEventListener
 			(
 				'click',
-				function (e)
+				function handleCloseClick(e)
 				{
 					e.preventDefault();
 					e.stopPropagation();
@@ -429,7 +457,7 @@
 					{
 						chrome.runtime.sendMessage({ action: 'floatingListClosed' });
 					}
-					catch (e)
+					catch (err)
 					{
 						// ignore
 					}
@@ -439,7 +467,7 @@
 			controlsContainer.addEventListener
 			(
 				'mousedown',
-				function (e)
+				function handleControlsMouseDown(e)
 				{
 					e.stopPropagation();
 				}
@@ -456,7 +484,7 @@
 
 			snippets.forEach
 			(
-				function (snippet)
+				function appendSnippetButton(snippet)
 				{
 					const btn = document.createElement('button');
 					btn.type = 'button';
@@ -467,7 +495,7 @@
 					btn.addEventListener
 					(
 						'mousedown',
-						function (e)
+						function handleSnippetMouseDown(e)
 						{
 							e.preventDefault();
 							e.stopPropagation();
@@ -478,7 +506,7 @@
 					btn.addEventListener
 					(
 						'mouseup',
-						function (e)
+						function handleSnippetMouseUp(e)
 						{
 							e.preventDefault();
 							e.stopPropagation();
@@ -488,7 +516,7 @@
 					btn.addEventListener
 					(
 						'click',
-						function (e)
+						function handleSnippetClick(e)
 						{
 							e.preventDefault();
 							e.stopPropagation();
@@ -512,34 +540,21 @@
 
 			function onWindowResize()
 			{
-				if (document.contains(host))
-				{
-					constrainBoxToViewport(box);
-					saveFloatingPosition();
-				}
-				else
+				if (!document.contains(host))
 				{
 					window.removeEventListener('resize', onWindowResize);
+					return;
 				}
+
+				constrainBoxToViewport(box);
+				saveFloatingPosition();
 			}
 			window.addEventListener('resize', onWindowResize);
-
-			function saveFloatingPosition()
-			{
-				const rect = box.getBoundingClientRect();
-				const posData = {
-					left: box.style.left || rect.left + 'px',
-					top: box.style.top || rect.top + 'px',
-					width: box.style.width || rect.width + 'px',
-					height: isShaded ? (previousHeight || '') : (box.style.height || rect.height + 'px')
-				};
-				chrome.storage.local.set({ floatingPos: posData });
-			}
 
 			header.addEventListener
 			(
 				'mousedown',
-				function (e)
+				function handleHeaderMouseDown(e)
 				{
 					e.preventDefault();
 					const rect = box.getBoundingClientRect();
@@ -574,7 +589,7 @@
 			resizeHandle.addEventListener
 			(
 				'mousedown',
-				function (e)
+				function handleResizeMouseDown(e)
 				{
 					e.preventDefault();
 					e.stopPropagation();
@@ -612,74 +627,82 @@
 			);
 		}
 
+		function handleStorageGetResult(result)
+		{
+			const snippetLists = result.snippetLists || {};
+			let activeListId = result.activeSnippetList;
+
+			if (!activeListId || !snippetLists[activeListId])
+			{
+				const listIds = Object.keys(snippetLists);
+				activeListId = listIds.length > 0 ? listIds[0] : '';
+			}
+
+			const snippets = (activeListId && snippetLists[activeListId]) ? snippetLists[activeListId] : [];
+			if (snippets.length <= 0)
+			{
+				return;
+			}
+
+			const pos = result.floatingPos;
+			const rawFontSize = result.floatingFontSize;
+			const numericFontSize = typeof rawFontSize === 'number' ? rawFontSize : parseInt(rawFontSize, 10);
+			const fontSize = !isNaN(numericFontSize) ? numericFontSize : 13;
+
+			renderFloatingList(snippets, activeListId, pos, fontSize);
+			try
+			{
+				chrome.runtime.sendMessage({ action: 'floatingListOpened' });
+			}
+			catch (err)
+			{
+				// ignore
+			}
+		}
+
 		function showFloatingList()
 		{
 			chrome.storage.local.get
 			(
 				['snippetLists', 'activeSnippetList', 'floatingPos', 'floatingFontSize'],
-				function (result)
-				{
-					const snippetLists = result.snippetLists || {};
-					let activeListId = result.activeSnippetList;
-
-					if (!activeListId || !snippetLists[activeListId])
-					{
-						const listIds = Object.keys(snippetLists);
-						activeListId = listIds.length > 0 ? listIds[0] : '';
-					}
-
-					const snippets = (activeListId && snippetLists[activeListId]) ? snippetLists[activeListId] : [];
-					const pos = result.floatingPos;
-					const rawFontSize = result.floatingFontSize;
-					const numericFontSize = typeof rawFontSize === 'number' ? rawFontSize : parseInt(rawFontSize, 10);
-					const fontSize = !isNaN(numericFontSize) ? numericFontSize : 13;
-
-					if (snippets.length > 0)
-					{
-						renderFloatingList(snippets, activeListId, pos, fontSize);
-						try
-						{
-							chrome.runtime.sendMessage({ action: 'floatingListOpened' });
-						}
-						catch (e)
-						{
-							// ignore
-						}
-					}
-				}
+				handleStorageGetResult
 			);
 		}
 
-		chrome.runtime.onMessage.addListener
-		(
-			function (request, sender, sendResponse)
+		function handleRuntimeMessage(request, sender, sendResponse)
+		{
+			if (request.action === 'checkFloatingList')
 			{
-				if (request.action === 'checkFloatingList')
-				{
-					sendResponse({ isOpen: !!document.getElementById(HOST_ID) });
-				}
-				else if (request.action === 'insertText')
-				{
-					insertText(request.text);
-				}
-				else if (request.action === 'showFloatingList')
-				{
-					showFloatingList();
-					sendResponse({ success: true });
-				}
+				sendResponse({ isOpen: !!document.getElementById(HOST_ID) });
 				return true;
 			}
-		);
 
-		chrome.storage.onChanged.addListener
-		(
-			function (changes, areaName)
+			if (request.action === 'insertText')
 			{
-				if (areaName === 'local' && document.getElementById(HOST_ID))
-				{
-					showFloatingList();
-				}
+				insertText(request.text);
+				return true;
 			}
-		);
+
+			if (request.action === 'showFloatingList')
+			{
+				showFloatingList();
+				sendResponse({ success: true });
+				return true;
+			}
+
+			return true;
+		}
+
+		function handleStorageChanged(changes, areaName)
+		{
+			if (areaName === 'local' && document.getElementById(HOST_ID))
+			{
+				showFloatingList();
+			}
+		}
+
+		chrome.runtime.onMessage.addListener(handleRuntimeMessage);
+		chrome.storage.onChanged.addListener(handleStorageChanged);
 	}
 )();
+

@@ -4,7 +4,7 @@
 document.addEventListener
 (
 	'DOMContentLoaded',
-	function ()
+	function handleDOMContentLoaded()
 	{
 		const listSelector = document.getElementById('list-selector');
 		const addListBtn = document.getElementById('add-list-btn');
@@ -19,47 +19,46 @@ document.addEventListener
 		let saveTimeout = null;
 		let draggedItem = null;
 
-		// Ensure content script is injected in active tab
-		chrome.tabs.query
-		(
-			{ active: true, currentWindow: true },
-			function (tabs)
+		function handleScriptInjectionResult()
+		{
+			if (chrome.runtime.lastError)
 			{
-				if (tabs.length > 0 && tabs[0].id)
-				{
-					chrome.scripting.executeScript
-					(
-						{
-							target: { tabId: tabs[0].id },
-							files: ['content.js']
-						},
-						function ()
-						{
-							if (chrome.runtime.lastError)
-							{
-								console.log('Script injection note:', chrome.runtime.lastError.message);
-							}
-						}
-					);
-				}
+				console.log('Script injection note:', chrome.runtime.lastError.message);
 			}
-		);
+		}
 
-		configBtn.addEventListener
-		(
-			'click',
-			function ()
+		function handleTabsQueryResult(tabs)
+		{
+			if (tabs.length <= 0 || !tabs[0].id)
 			{
-				if (chrome.runtime.openOptionsPage)
-				{
-					chrome.runtime.openOptionsPage();
-				}
-				else
-				{
-					window.open(chrome.runtime.getURL('options.html'));
-				}
+				return;
 			}
-		);
+
+			chrome.scripting.executeScript
+			(
+				{
+					target: { tabId: tabs[0].id },
+					files: ['content.js']
+				},
+				handleScriptInjectionResult
+			);
+		}
+
+		// Ensure content script is injected in active tab
+		chrome.tabs.query({ active: true, currentWindow: true }, handleTabsQueryResult);
+
+		function handleConfigClick()
+		{
+			if (chrome.runtime.openOptionsPage)
+			{
+				chrome.runtime.openOptionsPage();
+				return;
+			}
+
+			window.open(chrome.runtime.getURL('options.html'));
+		}
+
+		configBtn.addEventListener('click', handleConfigClick);
 
 		function triggerAutoSave()
 		{
@@ -75,14 +74,14 @@ document.addEventListener
 
 			saveTimeout = setTimeout
 			(
-				function ()
+				function executeAutoSave()
 				{
 					const inputs = snippetsListElement.querySelectorAll('input[type="text"]');
 					const snippets = [];
 
 					inputs.forEach
 					(
-						function (input)
+						function processSnippetInput(input)
 						{
 							const trimmed = input.value.trim();
 							if (trimmed.length > 0)
@@ -101,7 +100,7 @@ document.addEventListener
 					chrome.storage.local.set
 					(
 						{ snippetLists: snippetLists },
-						function ()
+						function handleStorageSetAfterAutoSave()
 						{
 							showStatus('Modifications enregistrées');
 						}
@@ -111,47 +110,65 @@ document.addEventListener
 			);
 		}
 
-		function loadData()
+		function migrateOldPopupFlatKeys(result)
 		{
-			chrome.storage.local.get
+			snippetLists = result.snippetLists || {};
+
+			if (Object.keys(snippetLists).length > 0)
+			{
+				return;
+			}
+
+			const ignoredKeys = new Set
+			([
+				'activeSnippetList',
+				'floatingPos',
+				'floatingFontSize'
+			]);
+
+			const oldKeys = Object.keys(result).filter
 			(
-				['snippetLists', 'activeSnippetList'],
-				function (result)
+				function filterOldPopupKey(k)
 				{
-					snippetLists = result.snippetLists || {};
-
-					// Migrate old flat domain keys if snippetLists is empty
-					if (Object.keys(snippetLists).length === 0)
-					{
-						const oldKeys = Object.keys(result).filter(k => k !== 'activeSnippetList' && k !== 'floatingPos' && k !== 'floatingFontSize');
-						oldKeys.forEach
-						(
-							function (key)
-							{
-								if (Array.isArray(result[key]))
-								{
-									snippetLists[key] = result[key];
-								}
-							}
-						);
-					}
-
-					if (Object.keys(snippetLists).length === 0)
-					{
-						snippetLists['Défaut'] = [];
-					}
-
-					const listIds = Object.keys(snippetLists);
-					currentListId = result.activeSnippetList;
-					if (!currentListId || !snippetLists[currentListId])
-					{
-						currentListId = listIds[0];
-					}
-
-					populateListSelector();
-					renderSnippets();
+					return !ignoredKeys.has(k);
 				}
 			);
+
+			oldKeys.forEach
+			(
+				function processOldPopupKey(key)
+				{
+					if (Array.isArray(result[key]))
+					{
+						snippetLists[key] = result[key];
+					}
+				}
+			);
+		}
+
+		function handleStorageGetResult(result)
+		{
+			migrateOldPopupFlatKeys(result);
+
+			if (Object.keys(snippetLists).length === 0)
+			{
+				snippetLists['Défaut'] = [];
+			}
+
+			const listIds = Object.keys(snippetLists);
+			currentListId = result.activeSnippetList;
+			if (!currentListId || !snippetLists[currentListId])
+			{
+				currentListId = listIds[0];
+			}
+
+			populateListSelector();
+			renderSnippets();
+		}
+
+		function loadData()
+		{
+			chrome.storage.local.get(['snippetLists', 'activeSnippetList'], handleStorageGetResult);
 		}
 
 		function populateListSelector()
@@ -161,7 +178,7 @@ document.addEventListener
 
 			listIds.forEach
 			(
-				function (listId)
+				function appendSelectorOption(listId)
 				{
 					const option = document.createElement('option');
 					option.value = listId;
@@ -175,86 +192,66 @@ document.addEventListener
 			);
 		}
 
-		listSelector.addEventListener
-		(
-			'change',
-			function ()
-			{
-				currentListId = listSelector.value;
-				chrome.storage.local.set
-				(
-					{ activeSnippetList: currentListId },
-					function ()
-					{
-						renderSnippets();
-						showStatus('Liste changée : ' + currentListId);
-					}
-				);
-			}
-		);
-
-		addListBtn.addEventListener
-		(
-			'click',
-			function ()
-			{
-				const newName = prompt('Entrez le nom de la nouvelle liste de snippets :');
-				if (!newName)
-				{
-					return;
-				}
-
-				const trimmed = newName.trim();
-				if (!trimmed)
-				{
-					return;
-				}
-
-				if (snippetLists[trimmed])
-				{
-					alert('Une liste avec ce nom existe déjà.');
-					return;
-				}
-
-				snippetLists[trimmed] = [];
-				currentListId = trimmed;
-
-				chrome.storage.local.set
-				(
-					{
-						snippetLists: snippetLists,
-						activeSnippetList: currentListId
-					},
-					function ()
-					{
-						populateListSelector();
-						renderSnippets();
-						showStatus('Liste créée : ' + trimmed);
-					}
-				);
-			}
-		);
-
-		function renderSnippets()
+		function handleListSelectorChange()
 		{
-			snippetsListElement.innerHTML = '';
-			const snippets = snippetLists[currentListId] || [];
-
-			if (snippets.length === 0)
-			{
-				addSnippetInput('', false);
-			}
-			else
-			{
-				snippets.forEach
-				(
-					function (snippet)
-					{
-						addSnippetInput(snippet, false);
-					}
-				);
-			}
+			currentListId = listSelector.value;
+			chrome.storage.local.set
+			(
+				{ activeSnippetList: currentListId },
+				function handleStorageSetAfterSelectorChange()
+				{
+					renderSnippets();
+					showStatus('Liste changée : ' + currentListId);
+				}
+			);
 		}
+
+		listSelector.addEventListener('change', handleListSelectorChange);
+
+		function handleAddListStorageSet(trimmed)
+		{
+			populateListSelector();
+			renderSnippets();
+			showStatus('Liste créée : ' + trimmed);
+		}
+
+		function handleAddListClick()
+		{
+			const newName = prompt('Entrez le nom de la nouvelle liste de snippets :');
+			if (!newName)
+			{
+				return;
+			}
+
+			const trimmed = newName.trim();
+			if (!trimmed)
+			{
+				return;
+			}
+
+			if (snippetLists[trimmed])
+			{
+				alert('Une liste avec ce nom existe déjà.');
+				return;
+			}
+
+			snippetLists[trimmed] = [];
+			currentListId = trimmed;
+
+			chrome.storage.local.set
+			(
+				{
+					snippetLists: snippetLists,
+					activeSnippetList: currentListId
+				},
+				function handleStorageAfterAddList()
+				{
+					handleAddListStorageSet(trimmed);
+				}
+			);
+		}
+
+		addListBtn.addEventListener('click', handleAddListClick);
 
 		function addSnippetInput(value, saveOnChange = true)
 		{
@@ -281,7 +278,7 @@ document.addEventListener
 			deleteBtn.addEventListener
 			(
 				'click',
-				function ()
+				function handleDeleteSnippetClick()
 				{
 					container.remove();
 					triggerAutoSave();
@@ -291,7 +288,7 @@ document.addEventListener
 			container.addEventListener
 			(
 				'dragstart',
-				function (e)
+				function handleDragStart(e)
 				{
 					if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON')
 					{
@@ -308,12 +305,12 @@ document.addEventListener
 			container.addEventListener
 			(
 				'dragend',
-				function ()
+				function handleDragEnd()
 				{
 					container.classList.remove('dragging');
 					snippetsListElement.querySelectorAll('.snippet-container').forEach
 					(
-						function (c)
+						function removeDragOver(c)
 						{
 							c.classList.remove('drag-over');
 						}
@@ -326,23 +323,25 @@ document.addEventListener
 			container.addEventListener
 			(
 				'dragover',
-				function (e)
+				function handleDragOver(e)
 				{
 					e.preventDefault();
 					e.dataTransfer.dropEffect = 'move';
 					container.classList.add('drag-over');
-					if (draggedItem && draggedItem !== container)
+					if (!draggedItem || draggedItem === container)
 					{
-						const rect = container.getBoundingClientRect();
-						const midpoint = rect.top + rect.height / 2;
-						if (e.clientY < midpoint)
-						{
-							snippetsListElement.insertBefore(draggedItem, container);
-						}
-						else
-						{
-							snippetsListElement.insertBefore(draggedItem, container.nextSibling);
-						}
+						return;
+					}
+
+					const rect = container.getBoundingClientRect();
+					const midpoint = rect.top + rect.height / 2;
+					if (e.clientY < midpoint)
+					{
+						snippetsListElement.insertBefore(draggedItem, container);
+					}
+					else
+					{
+						snippetsListElement.insertBefore(draggedItem, container.nextSibling);
 					}
 				}
 			);
@@ -350,7 +349,7 @@ document.addEventListener
 			container.addEventListener
 			(
 				'dragleave',
-				function ()
+				function handleDragLeave()
 				{
 					container.classList.remove('drag-over');
 				}
@@ -359,7 +358,7 @@ document.addEventListener
 			container.addEventListener
 			(
 				'drop',
-				function (e)
+				function handleDrop(e)
 				{
 					e.preventDefault();
 					container.classList.remove('drag-over');
@@ -378,57 +377,73 @@ document.addEventListener
 			}
 		}
 
-		snippetsListElement.addEventListener
-		(
-			'input',
-			function ()
-			{
-				triggerAutoSave();
-			}
-		);
+		function renderSnippets()
+		{
+			snippetsListElement.innerHTML = '';
+			const snippets = snippetLists[currentListId] || [];
 
-		addBtn.addEventListener
-		(
-			'click',
-			function ()
+			if (snippets.length === 0)
 			{
-				addSnippetInput('');
+				addSnippetInput('', false);
+				return;
 			}
-		);
 
-		clearBtn.addEventListener
-		(
-			'click',
-			function ()
-			{
-				if (!currentListId)
+			snippets.forEach
+			(
+				function appendSnippet(snippet)
 				{
-					return;
+					addSnippetInput(snippet, false);
 				}
+			);
+		}
 
-				if (confirm('Voulez-vous vraiment vider la liste "' + currentListId + '" ?'))
-				{
-					snippetLists[currentListId] = [];
-					chrome.storage.local.set
-					(
-						{ snippetLists: snippetLists },
-						function ()
-						{
-							snippetsListElement.innerHTML = '';
-							addSnippetInput('', false);
-							showStatus('Liste vidée avec succès !');
-						}
-					);
-				}
+		snippetsListElement.addEventListener('input', triggerAutoSave);
+
+		function handleAddClick()
+		{
+			addSnippetInput('');
+		}
+
+		addBtn.addEventListener('click', handleAddClick);
+
+		function handleClearStorageSet()
+		{
+			snippetsListElement.innerHTML = '';
+			addSnippetInput('', false);
+			showStatus('Liste vidée avec succès !');
+		}
+
+		function handleClearClick()
+		{
+			if (!currentListId)
+			{
+				return;
 			}
-		);
+
+			if (!confirm('Voulez-vous vraiment vider la liste "' + currentListId + '" ?'))
+			{
+				return;
+			}
+
+			snippetLists[currentListId] = [];
+			chrome.storage.local.set
+			(
+				{ snippetLists: snippetLists },
+				function handleStorageAfterClear()
+				{
+					handleClearStorageSet();
+				}
+			);
+		}
+
+		clearBtn.addEventListener('click', handleClearClick);
 
 		function showStatus(message)
 		{
 			statusElement.textContent = message;
 			setTimeout
 			(
-				function ()
+				function clearStatusTimeout()
 				{
 					statusElement.textContent = '';
 				},
@@ -439,3 +454,4 @@ document.addEventListener
 		loadData();
 	}
 );
+
