@@ -562,46 +562,9 @@ document.addEventListener
 
 		addListBtn.addEventListener('click', handleAddListClick);
 
-		function migrateOldFlatKeys(items)
-		{
-			snippetLists = items.snippetLists || {};
-
-			if (Object.keys(snippetLists).length > 0)
-			{
-				return;
-			}
-
-			const ignoredKeys = new Set
-			([
-				'activeSnippetList',
-				'floatingList',
-				'floatingPos',
-				'floatingFontSize'
-			]);
-
-			const oldKeys = Object.keys(items).filter
-			(
-				function filterOldKey(k)
-				{
-					return !ignoredKeys.has(k) && !k.startsWith('floatingList_') && !k.startsWith('floatingPos_');
-				}
-			);
-
-			oldKeys.forEach
-			(
-				function processOldKey(key)
-				{
-					if (Array.isArray(items[key]))
-					{
-						snippetLists[key] = items[key];
-					}
-				}
-			);
-		}
-
 		function handleLoadAllData(items)
 		{
-			migrateOldFlatKeys(items);
+			snippetLists = items.snippetLists || {};
 			activeSnippetList = items.activeSnippetList || Object.keys(snippetLists)[0] || '';
 			renderListsTable();
 		}

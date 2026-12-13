@@ -110,45 +110,9 @@ document.addEventListener
 			);
 		}
 
-		function migrateOldPopupFlatKeys(result)
-		{
-			snippetLists = result.snippetLists || {};
-
-			if (Object.keys(snippetLists).length > 0)
-			{
-				return;
-			}
-
-			const ignoredKeys = new Set
-			([
-				'activeSnippetList',
-				'floatingPos',
-				'floatingFontSize'
-			]);
-
-			const oldKeys = Object.keys(result).filter
-			(
-				function filterOldPopupKey(k)
-				{
-					return !ignoredKeys.has(k);
-				}
-			);
-
-			oldKeys.forEach
-			(
-				function processOldPopupKey(key)
-				{
-					if (Array.isArray(result[key]))
-					{
-						snippetLists[key] = result[key];
-					}
-				}
-			);
-		}
-
 		function handleStorageGetResult(result)
 		{
-			migrateOldPopupFlatKeys(result);
+			snippetLists = result.snippetLists || {};
 
 			if (Object.keys(snippetLists).length === 0)
 			{
