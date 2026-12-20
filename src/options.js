@@ -262,7 +262,6 @@ document.addEventListener
 			detailTr.appendChild(detailTd);
 
 			let isExpanded = false;
-			let draggedItem = null;
 			let saveTimeout = null;
 
 			function triggerAutoSave()
@@ -276,19 +275,7 @@ document.addEventListener
 				(
 					function executeAutoSave()
 					{
-						const inputs = snippetsListDiv.querySelectorAll('input[type="text"]');
-						const updatedSnippets = [];
-						inputs.forEach
-						(
-							function processSnippetInput(input)
-							{
-								const trimmed = input.value.trim();
-								if (trimmed.length > 0)
-								{
-									updatedSnippets.push(trimmed);
-								}
-							}
-						);
+						const updatedSnippets = SnippetEditor.extractSnippets(snippetsListDiv);
 
 						snippetLists[listId] = updatedSnippets;
 						tdSnippets.textContent = updatedSnippets.join(', ');
@@ -306,145 +293,10 @@ document.addEventListener
 				);
 			}
 
-			function addEditorSnippetInput(value)
-			{
-				const container = document.createElement('div');
-				container.className = 'snippet-container';
-				container.draggable = true;
-
-				const handle = document.createElement('span');
-				handle.className = 'snippet-handle';
-				handle.textContent = '☰';
-				handle.title = 'Glisser pour réordonner';
-
-				const input = document.createElement('input');
-				input.type = 'text';
-				input.value = value;
-				input.placeholder = 'Entrez votre texte...';
-
-				const removeBtn = document.createElement('button');
-				removeBtn.type = 'button';
-				removeBtn.className = 'btn-danger';
-				removeBtn.textContent = '✕';
-				removeBtn.title = 'Supprimer';
-				removeBtn.style.padding = '4px 8px';
-				removeBtn.style.fontSize = '12px';
-
-				removeBtn.addEventListener
-				(
-					'click',
-					function handleRemoveSnippetClick()
-					{
-						container.remove();
-						triggerAutoSave();
-					}
-				);
-
-				container.addEventListener
-				(
-					'dragstart',
-					function handleDragStart(e)
-					{
-						if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON')
-						{
-							e.preventDefault();
-							return;
-						}
-						draggedItem = container;
-						container.classList.add('dragging');
-						e.dataTransfer.effectAllowed = 'move';
-						e.dataTransfer.setData('text/plain', '');
-					}
-				);
-
-				container.addEventListener
-				(
-					'dragend',
-					function handleDragEnd()
-					{
-						container.classList.remove('dragging');
-						snippetsListDiv.querySelectorAll('.snippet-container').forEach
-						(
-							function removeDragOver(c)
-							{
-								c.classList.remove('drag-over');
-							}
-						);
-						draggedItem = null;
-						triggerAutoSave();
-					}
-				);
-
-				container.addEventListener
-				(
-					'dragover',
-					function handleDragOver(e)
-					{
-						e.preventDefault();
-						e.dataTransfer.dropEffect = 'move';
-						container.classList.add('drag-over');
-						if (!draggedItem || draggedItem === container)
-						{
-							return;
-						}
-
-						const rect = container.getBoundingClientRect();
-						const midpoint = rect.top + rect.height / 2;
-						if (e.clientY < midpoint)
-						{
-							snippetsListDiv.insertBefore(draggedItem, container);
-						}
-						else
-						{
-							snippetsListDiv.insertBefore(draggedItem, container.nextSibling);
-						}
-					}
-				);
-
-				container.addEventListener
-				(
-					'dragleave',
-					function handleDragLeave()
-					{
-						container.classList.remove('drag-over');
-					}
-				);
-
-				container.addEventListener
-				(
-					'drop',
-					function handleDrop(e)
-					{
-						e.preventDefault();
-						container.classList.remove('drag-over');
-						triggerAutoSave();
-					}
-				);
-
-				container.appendChild(handle);
-				container.appendChild(input);
-				container.appendChild(removeBtn);
-				snippetsListDiv.appendChild(container);
-			}
-
 			function renderEditorSnippets()
 			{
-				snippetsListDiv.innerHTML = '';
 				const currentSnippets = snippetLists[listId] || [];
-
-				if (currentSnippets.length === 0)
-				{
-					addEditorSnippetInput('');
-					return;
-				}
-
-				currentSnippets.forEach
-				(
-					function appendEditorInput(snippetVal)
-					{
-						addEditorSnippetInput(snippetVal);
-					}
-				);
+				SnippetEditor.renderSnippets(snippetsListDiv, currentSnippets, triggerAutoSave, triggerAutoSave);
 			}
 
 			snippetsListDiv.addEventListener('input', triggerAutoSave);
@@ -454,7 +306,8 @@ document.addEventListener
 				'click',
 				function handleAddSnippetClick()
 				{
-					addEditorSnippetInput('');
+					const container = SnippetEditor.createSnippetContainer('', triggerAutoSave, triggerAutoSave);
+					snippetsListDiv.appendChild(container);
 					triggerAutoSave();
 				}
 			);
@@ -711,4 +564,3 @@ document.addEventListener
 		loadAllData();
 	}
 );
-

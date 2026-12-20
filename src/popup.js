@@ -17,7 +17,6 @@ document.addEventListener
 		let snippetLists = {};
 		let currentListId = '';
 		let saveTimeout = null;
-		let draggedItem = null;
 
 		function handleScriptInjectionResult()
 		{
@@ -76,20 +75,7 @@ document.addEventListener
 			(
 				function executeAutoSave()
 				{
-					const inputs = snippetsListElement.querySelectorAll('input[type="text"]');
-					const snippets = [];
-
-					inputs.forEach
-					(
-						function processSnippetInput(input)
-						{
-							const trimmed = input.value.trim();
-							if (trimmed.length > 0)
-							{
-								snippets.push(trimmed);
-							}
-						}
-					);
+					const snippets = SnippetEditor.extractSnippets(snippetsListElement);
 
 					if (!snippetLists[currentListId])
 					{
@@ -211,122 +197,9 @@ document.addEventListener
 
 		addListBtn.addEventListener('click', handleAddListClick);
 
-		function addSnippetInput(value, saveOnChange = true)
+		function addSnippetInput(value = '', saveOnChange = true)
 		{
-			const container = document.createElement('div');
-			container.className = 'snippet-container';
-			container.draggable = true;
-
-			const handle = document.createElement('span');
-			handle.className = 'snippet-handle';
-			handle.textContent = '☰';
-			handle.title = 'Glisser pour réordonner';
-
-			const input = document.createElement('input');
-			input.type = 'text';
-			input.value = value;
-			input.placeholder = 'Entrez votre texte...';
-
-			const deleteBtn = document.createElement('button');
-			deleteBtn.type = 'button';
-			deleteBtn.className = 'btn-danger';
-			deleteBtn.textContent = '✕';
-			deleteBtn.title = 'Supprimer';
-
-			deleteBtn.addEventListener
-			(
-				'click',
-				function handleDeleteSnippetClick()
-				{
-					container.remove();
-					triggerAutoSave();
-				}
-			);
-
-			container.addEventListener
-			(
-				'dragstart',
-				function handleDragStart(e)
-				{
-					if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON')
-					{
-						e.preventDefault();
-						return;
-					}
-					draggedItem = container;
-					container.classList.add('dragging');
-					e.dataTransfer.effectAllowed = 'move';
-					e.dataTransfer.setData('text/plain', '');
-				}
-			);
-
-			container.addEventListener
-			(
-				'dragend',
-				function handleDragEnd()
-				{
-					container.classList.remove('dragging');
-					snippetsListElement.querySelectorAll('.snippet-container').forEach
-					(
-						function removeDragOver(c)
-						{
-							c.classList.remove('drag-over');
-						}
-					);
-					draggedItem = null;
-					triggerAutoSave();
-				}
-			);
-
-			container.addEventListener
-			(
-				'dragover',
-				function handleDragOver(e)
-				{
-					e.preventDefault();
-					e.dataTransfer.dropEffect = 'move';
-					container.classList.add('drag-over');
-					if (!draggedItem || draggedItem === container)
-					{
-						return;
-					}
-
-					const rect = container.getBoundingClientRect();
-					const midpoint = rect.top + rect.height / 2;
-					if (e.clientY < midpoint)
-					{
-						snippetsListElement.insertBefore(draggedItem, container);
-					}
-					else
-					{
-						snippetsListElement.insertBefore(draggedItem, container.nextSibling);
-					}
-				}
-			);
-
-			container.addEventListener
-			(
-				'dragleave',
-				function handleDragLeave()
-				{
-					container.classList.remove('drag-over');
-				}
-			);
-
-			container.addEventListener
-			(
-				'drop',
-				function handleDrop(e)
-				{
-					e.preventDefault();
-					container.classList.remove('drag-over');
-					triggerAutoSave();
-				}
-			);
-
-			container.appendChild(handle);
-			container.appendChild(input);
-			container.appendChild(deleteBtn);
+			const container = SnippetEditor.createSnippetContainer(value, triggerAutoSave, triggerAutoSave);
 			snippetsListElement.appendChild(container);
 
 			if (saveOnChange)
@@ -337,22 +210,8 @@ document.addEventListener
 
 		function renderSnippets()
 		{
-			snippetsListElement.innerHTML = '';
 			const snippets = snippetLists[currentListId] || [];
-
-			if (snippets.length === 0)
-			{
-				addSnippetInput('', false);
-				return;
-			}
-
-			snippets.forEach
-			(
-				function appendSnippet(snippet)
-				{
-					addSnippetInput(snippet, false);
-				}
-			);
+			SnippetEditor.renderSnippets(snippetsListElement, snippets, triggerAutoSave, triggerAutoSave);
 		}
 
 		snippetsListElement.addEventListener('input', triggerAutoSave);
@@ -412,4 +271,3 @@ document.addEventListener
 		loadData();
 	}
 );
-
